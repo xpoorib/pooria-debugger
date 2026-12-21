@@ -1,0 +1,876 @@
+diff -ruN a/src/ast.h b/src/ast.h
+--- a/src/ast.h
++++ b/src/ast.h
+@@ -129,6 +129,8 @@
+   ModuleInfo *mod;      /* N_USE: imported module; N_IDENT RES_MODULE */
+   FuncSig *sig;         /* resolved function signature (callee ident/member) */
+   int *ord;             /* N_RECLIT: ord[i] = declaration index of literal field i */
++  int proto_idx;        /* debugger: proto emitted for N_PROGRAM/N_FUNCDECL/
++                           N_FUNCEXPR (set by codegen; -1/unset otherwise) */
+ };
+ 
+ Node *node_new(Arena *a, NodeKind kind, int line, int col, const char *file);
+diff -ruN a/src/bc.c b/src/bc.c
+--- a/src/bc.c
++++ b/src/bc.c
+@@ -1,5 +1,21 @@
+ #include "bc.h"
+ 
++int image_reserve_protos(Image *im, int extra) {
++  if (extra <= 0) return 0;
++  int need = im->n_protos + extra;
++  if (need <= im->cap_protos) return 0;
++  int cap = im->cap_protos ? im->cap_protos : 8;
++  while (cap < need) cap *= 2;
++  Proto *np = por_realloc(im->protos, sizeof(Proto) * (size_t)cap);
++  if (!np) return -1;
++  for (int i = im->cap_protos; i < cap; i++) {
++    memset(&np[i], 0, sizeof(Proto));
++  }
++  im->protos = np;
++  im->cap_protos = cap;
++  return 0;
++}
++
+ static const int8_t OP_SIZES[OP_COUNT] = {
+   /* NOP */ 0,
+   /* PUSH_NIL TRUE FALSE */ 0, 0, 0,
+diff -ruN a/src/bc.h b/src/bc.h
+--- a/src/bc.h
++++ b/src/bc.h
+@@ -100,6 +100,10 @@
+   Const *consts; int n_consts;
+   RecordDef *records; int n_records;
+   Proto *protos; int n_protos;
++  int cap_protos; /* allocated slots in `protos` (>= n_protos). The debugger
++                     reserves headroom so evaluation protos can be appended
++                     without moving the array: VM frames hold Proto* into
++                     it while a program runs. */
+   ModuleDef *modules; int n_modules;
+   int entry_module;
+   int entry_proto;
+@@ -111,6 +115,9 @@
+ 
+ void image_init(Image *im);
+ void image_free(Image *im);      /* frees arrays; strings belong to pool */
++/* Ensure `im->protos` has room for at least `extra` more protos without
++ * reallocating. Returns 0 on success, -1 on allocation failure. */
++int image_reserve_protos(Image *im, int extra);
+ 
+ /* ---- .pbc file format ------------------------------------------------ */
+ #define POR_PBC_MAGIC   "POBC"
+diff -ruN a/src/codegen.c b/src/codegen.c
+--- a/src/codegen.c
++++ b/src/codegen.c
+@@ -76,7 +76,15 @@
+ }
+ 
+ static int proto_add(Image *im, const char *name, int arity) {
+-  im->protos = por_realloc(im->protos, sizeof(Proto) * (size_t)(im->n_protos + 1));
++  if (im->n_protos == im->cap_protos) {
++    /* grow by doubling, and zero the fresh slots: the capacity is kept
++     * across calls so reserved headroom (debugger evaluations) is never
++     * reallocated away */
++    int cap = im->cap_protos ? im->cap_protos * 2 : 8;
++    im->protos = por_realloc(im->protos, sizeof(Proto) * (size_t)cap);
++    for (int i = im->cap_protos; i < cap; i++) memset(&im->protos[i], 0, sizeof(Proto));
++    im->cap_protos = cap;
++  }
+   Proto *p = &im->protos[im->n_protos];
+   memset(p, 0, sizeof *p);
+   p->name = ({ int _k = c_str(im, name, (int)strlen(name)); im->consts[_k].s; });
+@@ -108,20 +116,22 @@
+ 
+ static void emit_expr(Codegen *cg, Node *e);
+ 
+-static void emit_closure(Codegen *cg, Node *n) {
+-  /* Build the nested proto in its own emission context, then emit
+-   * MAKE_CLOSURE in the enclosing IR. */
+-  FuncEmit *enclosing = cg->fe;
+-
+-  FuncEmit fe;
+-  memset(&fe, 0, sizeof fe);
+-  ir_init(&fe.ir);
+-
++/* Emit only the proto for a function node (N_FUNCDECL / N_FUNCEXPR) into
++ * the image; returns the proto index (or -1 on failure). Used by
++ * emit_closure (which then emits MAKE_CLOSURE / OP_IR_CAP) and by the
++ * debugger evaluator, which compiles a synthetic function without a parent
++ * function to create a closure from. Requires sema annotations on `n`. */
++int cg_emit_function_proto(Codegen *cg, Node *n) {
+   Image *img = cg->img;
+   char buf[96];
+   const char *name = n->name ? n->name : "<anon>";
+   snprintf(buf, sizeof buf, "%s:%d", name, n->line);
++  FuncEmit fe;
++  memset(&fe, 0, sizeof fe);
++  ir_init(&fe.ir);
+   fe.proto_idx = proto_add(img, n->name ? n->name : buf, n->n_items);
++  n->proto_idx = fe.proto_idx; /* debugger: AST node -> proto mapping */
++  FuncEmit *enclosing = cg->fe;
+   cg->fe = &fe;
+ 
+   FuncInfo *fi = n->fi;
+@@ -140,10 +150,12 @@
+   Node *body = n->a;
+   if (body)
+     for (int i = 0; i < body->n_items; i++) emit_stmt(cg, body->items[i]);
+-  emit(cg, OP_PUSH_NIL, 0, 0, 0, n->line);
+-  emit(cg, OP_RET, 0, 0, 0, n->line);
++  /* the implicit epilogue belongs to the last body line (not to the
++   * declaration line) so stepping never reports a phantom line hit */
++  int eline = fe.ir.n > 0 ? fe.ir.inst[fe.ir.n - 1].line : n->line;
++  emit(cg, OP_PUSH_NIL, 0, 0, 0, eline);
++  emit(cg, OP_RET, 0, 0, 0, eline);
+ 
+-  /* lower the nested function (re-fetch Proto*: the array may reallocate) */
+   char *err = NULL;
+   uint8_t *code = NULL;
+   int len = 0;
+@@ -152,6 +164,9 @@
+   if (ir_lower(&fe.ir, &code, &len, &lo, &lv, &nl, &err) != 0) {
+     diags_add(cg->env->errs, n->file, n->line, n->col, "%s", err ? err : "lower failed");
+     free(err);
++    code = NULL;
++    len = 0;
++    nl = 0;
+   }
+   Proto *p = &img->protos[fe.proto_idx];
+   p->code = code;
+@@ -172,12 +187,35 @@
+   }
+   ir_free(&fe.ir);
+   free(fe.loops);
+-
+   cg->fe = enclosing;
++  return fe.proto_idx;
++}
+ 
+-  /* emit the closure creation in the enclosing function */
++/* Emit the synthetic debugger evaluation function (see sema_eval_snippet)
++ * into the image. Returns the proto index of the evaluation function or -1
++ * on failure (diagnostics in env->errs). The function captures no upvalues:
++ * its only inputs are its typed parameters. */
++int cg_emit_eval_proto(SemaEnv *env, Node *fn, ModuleInfo *mod, Image *img) {
++  Codegen cg;
++  memset(&cg, 0, sizeof cg);
++  cg.env = env;
++  cg.img = img;
++  cg.mod = mod;
++  cg.a = env->a;
++  cg.fe = NULL;
++  return cg_emit_function_proto(&cg, fn);
++}
++
++static void emit_closure(Codegen *cg, Node *n) {
++  /* Build the nested proto in its own emission context, then emit
++   * MAKE_CLOSURE in the enclosing IR (the captures refer to the enclosing
++   * frame, so they are emitted here, not in the nested proto). */
++  FuncEmit *enclosing = cg->fe;
++  (void)cg_emit_function_proto(cg, n);
++  cg->fe = enclosing;
++  FuncInfo *fi = n->fi;
+   int n_caps = fi ? fi->n_caps : 0;
+-  emit(cg, OP_MAKE_CLOSURE, fe.proto_idx, n_caps, 0, n->line);
++  emit(cg, OP_MAKE_CLOSURE, n->proto_idx, n_caps, 0, n->line);
+   if (fi)
+     for (int i = 0; i < fi->n_caps; i++)
+       emit(cg, OP_IR_CAP, fi->caps[i].is_upval, fi->caps[i].index, 0, n->line);
+@@ -348,6 +386,13 @@
+       break;
+     }
+     case N_EXPRSTMT:
++      if (n->flag == 2) {
++        /* debugger evaluation: the value of the last expression statement
++         * is the result of the synthetic evaluation function */
++        emit_expr(cg, n->a);
++        emit(cg, OP_RET, 0, 0, 0, n->line);
++        break;
++      }
+       if (n->flag) {
+         /* REPL: print the value of the last expression */
+         emit(cg, OP_LOAD_GLOBAL, 0 /* prelude print */, 0, 0, n->line);
+@@ -532,10 +577,12 @@
+   memset(&fe, 0, sizeof fe);
+   ir_init(&fe.ir);
+   fe.proto_idx = proto_add(img, mod->name, 0);
++  program->proto_idx = fe.proto_idx; /* debugger: module init proto */
+   cg.fe = &fe;
+ 
+   int line0 = program->line;
+   for (int i = 0; i < program->n_items; i++) emit_stmt(&cg, program->items[i]);
++  if (fe.ir.n > 0) line0 = fe.ir.inst[fe.ir.n - 1].line; /* epilogue line */
+   emit(&cg, OP_PUSH_NIL, 0, 0, 0, line0);
+   emit(&cg, OP_RET, 0, 0, 0, line0);
+ 
+diff -ruN a/src/codegen.h b/src/codegen.h
+--- a/src/codegen.h
++++ b/src/codegen.h
+@@ -13,4 +13,9 @@
+  * Returns 0 on success (errors appended to env->errs). */
+ int codegen_module(SemaEnv *env, Node *program, ModuleInfo *mod, Image *img);
+ 
++/* Debugger evaluation support: emit a single annotated function node as a
++ * proto in the image (no enclosing function). Returns the proto index or -1.
++ * `fn` comes from sema_eval_snippet(); see dbg_eval.c. */
++int cg_emit_eval_proto(SemaEnv *env, Node *fn, ModuleInfo *mod, Image *img);
++
+ #endif
+diff -ruN a/src/compile.c b/src/compile.c
+--- a/src/compile.c
++++ b/src/compile.c
+@@ -439,6 +439,8 @@
+     if (cs->loading.len > 0) cs->loading.len--;
+     return NULL;
+   }
++  if (cs->dbg_collect)
++    cs->dbg_collect(cs->dbg_info, &cs->a, prog, mod, im, init_proto, src->name);
+ 
+   if (!reuse) vec_push(&cs->modules, mod);
+   if (cs->loading.len > 0) cs->loading.len--;
+diff -ruN a/src/compile.h b/src/compile.h
+--- a/src/compile.h
++++ b/src/compile.h
+@@ -12,6 +12,13 @@
+ #include "bc.h"
+ #include "sema.h"
+ 
++/* Collector called by the compiler for each compiled unit when a debugger
++ * is attached (see runtime/dbg/dbg_info.c). Fills `info` with source-level
++ * debug information for the protos [init_proto, image->n_protos). */
++typedef void (*DbgCollectFn)(void *info, Arena *a, Node *program,
++                             ModuleInfo *mod, Image *im, int init_proto,
++                             const char *file);
++
+ typedef struct CompileSession {
+   Arena a;
+   Arena a_round;      /* per-snippet AST arena: reset by cs_end_round so a
+@@ -26,6 +33,11 @@
+   int next_global;    /* REPL: next free global slot of the main module */
+   char *from_dir;     /* directory for resolving relative imports */
+   int repl_print;     /* mark the last top-level expression for printing */
++  /* Debugger integration: when dbg_collect is set, it is called once per
++   * compiled unit with the annotated AST right after codegen. The `por`
++   * CLI leaves both fields zero. */
++  void *dbg_info;
++  DbgCollectFn dbg_collect;
+ } CompileSession;
+ 
+ void cs_init(CompileSession *cs);
+diff -ruN a/src/dbg_hooks.c b/src/dbg_hooks.c
+--- a/src/dbg_hooks.c
++++ b/src/dbg_hooks.c
+@@ -0,0 +1,72 @@
++#include "dbg_hooks.h"
++#include "vm.h"
++
++/* ---- VM hooks ---------------------------------------------------------- */
++
++void dbg_vm_tick(VM *vm) {
++  const DbgHooks *h = vm->dbg;
++  if (h && h->tick) h->tick(h->ud, vm);
++}
++
++void dbg_vm_unwind(VM *vm) {
++  const DbgHooks *h = vm->dbg;
++  if (h && h->unwind) h->unwind(h->ud, vm);
++}
++
++void dbg_vm_output(VM *vm, int is_err, const char *s, int len) {
++  const DbgHooks *h = vm->dbg;
++  if (h && h->output) {
++    if (len > 0) h->output(h->ud, vm, is_err, s, len);
++    return;
++  }
++  FILE *out = is_err ? stderr : vm->out;
++  if (len > 0) fwrite(s, 1, (size_t)len, out);
++  fflush(out);
++}
++
++/* ---- debugger GC roots ------------------------------------------------- */
++
++void vm_dbg_root_push(VM *vm, Value v) {
++  if (vm->n_dbg_roots == vm->cap_dbg_roots) {
++    int nc = vm->cap_dbg_roots ? vm->cap_dbg_roots * 2 : 32;
++    vm->dbg_roots = por_realloc(vm->dbg_roots, sizeof(Value) * (size_t)nc);
++    vm->cap_dbg_roots = nc;
++  }
++  vm->dbg_roots[vm->n_dbg_roots++] = v;
++}
++
++void vm_dbg_roots_clear(VM *vm) { vm->n_dbg_roots = 0; }
++
++/* ---- bytecode helpers -------------------------------------------------- */
++
++int dbg_proto_line(const Proto *p, int ip) {
++  int lo = 0, hi = p->nlines - 1, best = 0;
++  while (lo <= hi) {
++    int mid = (lo + hi) / 2;
++    if (p->line_off[mid] <= (uint32_t)ip) {
++      best = p->line_val[mid];
++      lo = mid + 1;
++    } else {
++      hi = mid - 1;
++    }
++  }
++  return (int)best;
++}
++
++int dbg_insn_next(const Proto *p, int off) {
++  if (off < 0 || off >= p->code_len) return -1;
++  uint8_t op = p->code[off];
++  if (op >= OP_COUNT) return -1;
++  int sz;
++  if (op == OP_MAKE_CLOSURE) {
++    if (off + 4 > p->code_len) return -1;
++    int nc = p->code[off + 3];
++    sz = 4 + nc * 3;
++  } else {
++    int os = op_operand_size((OpCode)op);
++    if (os < 0) return -1;
++    sz = 1 + os;
++  }
++  if (off + sz > p->code_len) return -1;
++  return off + sz;
++}
+diff -ruN a/src/dbg_hooks.h b/src/dbg_hooks.h
+--- a/src/dbg_hooks.h
++++ b/src/dbg_hooks.h
+@@ -0,0 +1,60 @@
++#ifndef POR_DBG_HOOKS_H
++#define POR_DBG_HOOKS_H
++/* POORIA debugger integration layer (see docs/RUNTIME_CHANGES.md).
++ *
++ * The runtime core calls these hooks at three points: before every
++ * instruction fetch (tick), when an error starts propagating (unwind) and
++ * when the program produces output (output).  A VM without hooks
++ * (vm->dbg == NULL) behaves exactly like the uninstrumented upstream
++ * runtime: every hook is a no-op in that case.
++ *
++ * The debugger itself lives in runtime/dbg/ (pordbg).  This header is the
++ * only contract between the core and the debugger; the implementation of
++ * the three VM hooks lives in dbg_hooks.c and is linked into every binary
++ * built from these sources (`por` and `pordbg`).
++ */
++
++#include "value.h" /* Value, VM, Proto, Image */
++#include "ast.h"   /* Arena, Node, ModuleInfo */
++
++struct VM;
++typedef struct DbgHooks DbgHooks;
++
++struct DbgHooks {
++  void *ud; /* debugger session (opaque) */
++  /* Called at the top of the interpreter loop before the instruction at
++   * f->ip is fetched.  The debugger may inspect the whole VM and may block
++   * here (breakpoints, stepping, pause).  Must return to continue. */
++  void (*tick)(void *ud, VM *vm);
++  /* Called when vm->has_error is set and the interpreter is about to search
++   * for a rescue handler.  Frames still hold the raising call chain.  May
++   * block (exception breakpoints). */
++  void (*unwind)(void *ud, VM *vm);
++  /* Replaces direct writes to vm->out for program output (print, input
++   * prompt).  is_err is reserved for runtime-produced diagnostics. */
++  void (*output)(void *ud, VM *vm, int is_err, const char *s, int len);
++};
++
++/* ---- hooks called by the VM core (dbg_hooks.c) ------------------------ */
++void dbg_vm_tick(VM *vm);
++void dbg_vm_unwind(VM *vm);
++void dbg_vm_output(VM *vm, int is_err, const char *s, int len);
++
++/* Debugger-owned GC roots: values a paused debugger holds (variable handles,
++ * evaluation temporaries) stay alive across collections. */
++void vm_dbg_root_push(VM *vm, Value v);
++void vm_dbg_roots_clear(VM *vm);
++
++/* Line of the instruction at code offset `ip` (line-table binary search). */
++int dbg_proto_line(const Proto *p, int ip);
++/* Net effect of one instruction at `off`: offset of the next instruction. */
++int dbg_insn_next(const Proto *p, int off);
++
++/* ---- compile-time debug information collection ------------------------ */
++/* Implemented by the debugger layer (runtime/dbg/dbg_info.c).  compile.c
++ * calls dbg_info_collect() after codegen when a CompileSession has a
++ * non-NULL dbg_info attached; the `por` CLI leaves it NULL. */
++void dbg_info_collect(void *info, Arena *a, Node *program, ModuleInfo *mod,
++                      Image *im, int init_proto, const char *file);
++
++#endif
+diff -ruN a/src/gc.c b/src/gc.c
+--- a/src/gc.c
++++ b/src/gc.c
+@@ -101,6 +101,8 @@
+   for (int i = 0; i < vm->top; i++) gc_mark_value(vm, vm->stack[i]);
+   for (int i = 0; i < vm->n_tmp_roots; i++)
+     gc_mark_value(vm, vm->tmp_roots[i]);
++  for (int i = 0; i < vm->n_dbg_roots; i++)
++    gc_mark_value(vm, vm->dbg_roots[i]);
+   for (int i = 0; i < vm->n_mods; i++)
+     if (vm->mod_objs[i]) gc_mark_obj(vm, (Obj *)vm->mod_objs[i]);
+   if (vm->has_error) gc_mark_value(vm, vm->error_val);
+diff -ruN a/src/natives.c b/src/natives.c
+--- a/src/natives.c
++++ b/src/natives.c
+@@ -39,9 +39,8 @@
+   Buf b;
+   buf_init(&b);
+   value_to_text(vm, args[0], &b);
+-  fwrite(b.data ? b.data : "", 1, b.len, vm->out);
+-  fputc('\n', vm->out);
+-  fflush(vm->out);
++  dbg_vm_output(vm, 0, b.data ? b.data : "", b.len);
++  dbg_vm_output(vm, 0, "\n", 1);
+   buf_free(&b);
+   return val_nil();
+ }
+@@ -50,8 +49,7 @@
+   (void)argc;
+   if (!arg_is(args, argc, 0, OBJ_STR)) { bad_arg(vm, "input", 0, "Text"); return val_nil(); }
+   Str *prompt = (Str *)args[0].o;
+-  fwrite(prompt->bytes, 1, (size_t)prompt->len, vm->out);
+-  fflush(vm->out);
++  dbg_vm_output(vm, 0, prompt->bytes, prompt->len);
+ 
+   Buf b;
+   buf_init(&b);
+diff -ruN a/src/parser.c b/src/parser.c
+--- a/src/parser.c
++++ b/src/parser.c
+@@ -738,6 +738,7 @@
+     if (!s) return NULL;
+     list_push(p, &block->items, &block->n_items, s);
+   }
++  block->end_line = p->cur.line; /* debugger/fmt: line of the closing keyword */
+   return block;
+ }
+ 
+diff -ruN a/src/sema.c b/src/sema.c
+--- a/src/sema.c
++++ b/src/sema.c
+@@ -1747,3 +1747,202 @@
+   vec_free(&s.used_mods);
+   return env->errs->len == s.failed;
+ }
++
++/* ================= debugger evaluation ================================= */
++
++/* Parse a type annotation text such as "Int", "List[Text]", "Map[Text, Int]"
++ * or "Geometry.Point". Returns NULL when the text is not a well-formed type
++ * (the caller then falls back to Any). */
++static Type *parse_type_text(Arena *a, const char *text) {
++  if (!text || !*text) return NULL;
++  const char *s = text;
++  char ident[256];
++  int n = 0;
++  while ((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') ||
++         (*s >= '0' && *s <= '9') || *s == '_' || *s == '.') {
++    if (n + 1 >= (int)sizeof ident) return NULL;
++    ident[n++] = *s++;
++  }
++  ident[n] = 0;
++  if (n == 0) return NULL;
++  if (*s == 0) return type_named(a, arena_strdup(a, ident));
++  if (*s != '[') return NULL;
++  s++;
++  Type *args[4];
++  int nargs = 0;
++  for (;;) {
++    /* find the matching comma or closing bracket at depth 0 */
++    int depth = 0;
++    const char *start = s;
++    const char *e = s;
++    while (*e && !(*e == ',' && depth == 0) && !(*e == ']' && depth == 0)) {
++      if (*e == '[') depth++;
++      else if (*e == ']') depth--;
++      e++;
++    }
++    if (*e == 0 || nargs >= 4) return NULL;
++    size_t len = (size_t)(e - start);
++    while (len > 0 && start[0] == ' ') { start++; len--; }
++    while (len > 0 && start[len - 1] == ' ') len--;
++    char *sub = arena_strndup(a, start, len);
++    Type *st = parse_type_text(a, sub);
++    if (!st) return NULL;
++    args[nargs++] = st;
++    if (*e == ']') { s = e + 1; break; }
++    s = e + 1;
++  }
++  if (*s != 0) return NULL;
++  if (strcmp(ident, "List") == 0 && nargs == 1)
++    return type_list(a, args[0]);
++  if (strcmp(ident, "Map") == 0 && nargs == 2)
++    return type_map(a, args[0], args[1]);
++  return NULL;
++}
++
++/* Public wrapper: type annotation text -> unresolved Type (or NULL). */
++Type *sema_type_from_text(Arena *a, const char *text) {
++  return parse_type_text(a, text);
++}
++
++/* Quietly resolve a variable's recorded type text to a sema Type, or NULL
++ * when it cannot be resolved in this module (the evaluator then binds the
++ * variable as Any). Never reports diagnostics. */
++static Type *eval_type_from_text(Sema *s, const char *text) {
++  if (!text || !*text) return NULL;
++  Type *raw = parse_type_text(A(s), text);
++  if (!raw) return NULL;
++  if (raw->kind == TY_LIST) {
++    Type *e = eval_type_from_text(s, type_to_string(A(s), raw->arg0));
++    return type_list(A(s), e ? e : type_any(A(s)));
++  }
++  if (raw->kind == TY_MAP) {
++    Type *k = eval_type_from_text(s, type_to_string(A(s), raw->arg0));
++    Type *v = eval_type_from_text(s, type_to_string(A(s), raw->arg1));
++    return type_map(A(s), k ? k : type_any(A(s)), v ? v : type_any(A(s)));
++  }
++  const char *nm = raw->name;
++  if (!nm) return NULL;
++  if (named_type_str(A(s), nm)) return named_type_str(A(s), nm);
++  const char *dot = strchr(nm, '.');
++  if (dot) {
++    char modname[128];
++    size_t ml = (size_t)(dot - nm);
++    if (ml >= sizeof modname) return NULL;
++    memcpy(modname, nm, ml);
++    modname[ml] = 0;
++    const char *tyname = dot + 1;
++    for (int i = 0; i < s->mod->n_syms; i++) {
++      Sym *sy = &s->mod->syms[i];
++      if (sy->kind == SYM_MODULE && strcmp(sy->name, modname) == 0 && sy->ty &&
++          sy->ty->mi) {
++        ModuleInfo *m = sy->ty->mi;
++        for (int j = 0; j < m->n_syms; j++)
++          if (m->syms[j].kind == SYM_TYPE && strcmp(m->syms[j].name, tyname) == 0)
++            return type_record(A(s), m->syms[j].rec);
++        return NULL;
++      }
++    }
++    return NULL;
++  }
++  for (int i = 0; i < s->mod->n_syms; i++)
++    if (s->mod->syms[i].kind == SYM_TYPE && strcmp(s->mod->syms[i].name, nm) == 0)
++      return type_record(A(s), s->mod->syms[i].rec);
++  for (int i = 0; i < s->used_mods.len; i++) {
++    ModuleInfo *m = s->used_mods.items[i];
++    for (int j = 0; j < m->n_syms; j++)
++      if (m->syms[j].kind == SYM_TYPE && strcmp(m->syms[j].name, nm) == 0)
++        return type_record(A(s), m->syms[j].rec);
++  }
++  return NULL;
++}
++
++/* Analyze `program` (one or more statements parsed from the debugger prompt)
++ * as the body of a synthetic zero-argument function in `mod`, with the
++ * variables in `vars` bound as parameters of the recorded types. */
++int sema_eval_snippet(SemaEnv *env, Node *program, ModuleInfo *mod,
++                      const char *from_dir, const DbgEvalVar *vars, int nvars,
++                      Node **out_fn) {
++  Sema s;
++  memset(&s, 0, sizeof s);
++  s.env = env;
++  s.mod = mod;
++  s.from_dir = from_dir;
++  s.next_global = mod->n_globals > POR_N_PRELUDE ? mod->n_globals : POR_N_PRELUDE;
++  vec_init(&s.used_mods);
++  s.failed = env->errs->len;
++
++  push_scope(&s, 1); /* module scope */
++  push_fctx(&s, NULL, NULL, NULL, 0); /* module top: depth 0 */
++
++  for (int i = 0; i < mod->n_syms; i++) {
++    Sym *sy = &mod->syms[i];
++    Binding *b = bind_add(&s, sy->name);
++    b->name = sy->name;
++    b->kind = sy->kind;
++    b->ty = sy->ty;
++    b->sig = sy->sig;
++    b->rec = sy->rec;
++    b->is_fix = sy->is_fix;
++    b->is_global = 1;
++    b->func_depth = 0;
++    b->slot = sy->slot;
++    if (sy->kind == SYM_MODULE && sy->ty && sy->ty->mi)
++      vec_push(&s.used_mods, sy->ty->mi);
++  }
++
++  /* synthetic evaluation function */
++  Node *fn = node_new(A(&s), N_FUNCEXPR, 1, 1, "<eval>");
++  fn->type = type_func(A(&s));
++  fn->n_items = nvars;
++  if (nvars > 0) {
++    fn->items = arena_alloc(A(&s), sizeof(Node *) * (size_t)nvars);
++    for (int i = 0; i < nvars; i++) {
++      Node *p = node_new(A(&s), N_PARAM, 1, 1, "<eval>");
++      p->name = arena_strdup(A(&s), vars[i].name);
++      Type *pt = eval_type_from_text(&s, vars[i].type);
++      p->type = pt ? pt : type_any(A(&s));
++      fn->items[i] = p;
++    }
++  }
++  fn->ret = type_any(A(&s));
++  fn->a = program;
++  fn->fi = funcinfo_new(A(&s));
++
++  push_fctx(&s, fn, fn->fi, fn->ret, nvars);
++  push_scope(&s, 0);
++  for (int i = 0; i < nvars; i++) {
++    Node *p = fn->items[i];
++    Binding *b = bind_add(&s, p->name);
++    b->kind = SYM_VALUE;
++    b->ty = p->type;
++    b->func_depth = fc_top(&s)->func_depth;
++    b->decl = p;
++    b->param_idx = i;
++    b->slot = i;
++    b->is_fix = vars[i].is_fix;
++    p->slot = i;
++    p->res = RES_LOCAL;
++  }
++  for (int i = 0; i < program->n_items; i++)
++    sema_stmt(&s, program->items[i]);
++  /* the value of the last expression statement is the evaluation result */
++  if (program->n_items > 0) {
++    Node *last = program->items[program->n_items - 1];
++    if (last->kind == N_EXPRSTMT) last->flag = 2;
++  }
++  fn->fi->n_slots = fc_top(&s)->next_slot;
++  fn->fi->nparams = nvars;
++  fn->fi->arity = nvars;
++  pop_scope(&s);
++  s.n_fstack--;
++  program->slot = fn->fi->n_slots;
++  pop_scope(&s);
++
++  int ok = env->errs->len == s.failed;
++  free(s.scopes);
++  free(s.fstack);
++  free(s.tnames);
++  vec_free(&s.used_mods);
++  if (out_fn) *out_fn = fn;
++  return ok;
++}
+diff -ruN a/src/sema.h b/src/sema.h
+--- a/src/sema.h
++++ b/src/sema.h
+@@ -57,4 +57,44 @@
+ int sema_analyze(SemaEnv *env, Node *program, ModuleInfo *mod,
+                  const char *from_dir, int next_global);
+ 
++/* ---- debugger expression evaluation ---------------------------------- */
++/* One variable visible to a watch expression: the name the debugger binds
++ * in the synthetic evaluation function, its declared type text (as printed
++ * by type_to_string, e.g. "Int", "List[Text]", "Point"; NULL means Any) and
++ * the value the debugger will pass for it. */
++typedef struct {
++  const char *name;
++  const char *type;    /* type text, NULL/"" = Any */
++  int is_local;        /* 1: debugger passes it as a parameter; 0: global */
++  int is_fix;          /* declared with 'fix' (assignment is rejected) */
++  int slot;            /* global slot when is_local == 0 */
++} DbgEvalVar;
++
++/* Parse a type annotation text ("Int", "List[Text]", "Map[Text, Int]",
++ * "Geometry.Point", "Box[Int]") into an unresolved Type node usable as a
++ * declaration annotation. Returns NULL when the text is not a type. */
++Type *sema_type_from_text(Arena *a, const char *text);
++
++/* Analyze a parsed expression/statement list as the body of a synthetic
++ * zero-argument debugger subroutine belonging to `mod`.
++ *
++ * The module's existing globals, functions, types and imports are in scope
++ * exactly as in the module (from mod->syms, re-seeded as in a REPL round),
++ * plus the variables in `vars[0..nvars)`:
++ *   - is_local variables become parameters of the synthetic function
++ *     (declared with their recorded type, so the program's own type rules
++ *     apply to the expression);
++ *   - global variables (module-level `let`/`fix` names that were already
++ *     re-seeded from mod->syms) only need their visibility filtering done
++ *     by the caller; passing them again with is_local == 0 is allowed and
++ *     rebinds the existing global slot.
++ * The result proto index is returned via *out_proto (codegen writes it),
++ * and the synthetic function node via *out_fn. Returns 1 on success, 0 if
++ * errors were reported (in env->errs). Globals created by declarations in
++ * the snippet are NOT exported into `mod` (mod->n_syms/n_globals are
++ * restored on return), so evaluation never changes the program's module. */
++int sema_eval_snippet(SemaEnv *env, Node *program, ModuleInfo *mod,
++                      const char *from_dir, const DbgEvalVar *vars, int nvars,
++                      Node **out_fn);
++
+ #endif
+diff -ruN a/src/vm.c b/src/vm.c
+--- a/src/vm.c
++++ b/src/vm.c
+@@ -231,7 +231,14 @@
+       vm_raise_msg(vm, "fault", "internal: instruction pointer out of range");
+       continue;
+     }
+-    uint8_t op = pr->code[f->ip++];
++    uint8_t op;
++    dbg_vm_tick(vm); /* debugger: may pause / break before this instruction */
++    if (vm->has_error) goto unwind; /* the hook may have raised */
++    /* re-fetch: the debugger may have grown the image (evaluation protos) */
++    f = &vm->frames[vm->nframes - 1];
++    pr = f->proto;
++    if (f->ip < 0 || f->ip >= pr->code_len) continue;
++    op = pr->code[f->ip++];
+ 
+     switch ((OpCode)op) {
+       case OP_NOP: break;
+@@ -921,6 +928,8 @@
+   unwind:
+     /* find the nearest active handler */
+     {
++      dbg_vm_unwind(vm); /* debugger: exception breakpoint (frames intact) */
++      if (!vm->has_error) continue; /* hook handled/cleared the error */
+       int handled = 0;
+       for (int fi = vm->nframes - 1; fi >= vm->start_depth; fi--) {
+         Frame *fr = &vm->frames[fi];
+@@ -1024,6 +1033,7 @@
+   free(vm->stack);
+   free(vm->frames);
+   free(vm->mod_objs);
++  free(vm->dbg_roots);
+   free(vm);
+ }
+ 
+@@ -1091,3 +1101,99 @@
+   fflush(vm->out);
+   return r;
+ }
++
++/* Call any callable value with interpreter semantics (debugger/embedder
++ * entry point for expression evaluation). Mirrors the OP_CALL path. */
++int vm_call_value(VM *vm, Value callee, const Value *args, int argc,
++                  Value *out, char **err) {
++  if (err) *err = NULL;
++  if (out) *out = val_nil();
++  if (is_obj(callee, OBJ_NATIVE)) {
++    Native *nat = (Native *)callee.o;
++    if (nat->arity >= 0 && nat->arity != argc) {
++      if (err) {
++        char buf[160];
++        snprintf(buf, sizeof buf, "native '%s' expects %d argument%s but got %d",
++                 nat->name, nat->arity, nat->arity == 1 ? "" : "s", argc);
++        *err = por_strdup(buf);
++      }
++      return -1;
++    }
++    Value *argv = por_calloc((size_t)(argc ? argc : 1), sizeof(Value));
++    for (int i = 0; i < argc; i++) argv[i] = args[i];
++    int mark = vm->n_dbg_roots;
++    for (int i = 0; i < argc; i++) vm_dbg_root_push(vm, argv[i]);
++    Value res = nat->fn(vm, argv, argc);
++    vm->n_dbg_roots = mark;
++    free(argv);
++    if (vm->has_error) {
++      char *msg = vm_value_string(vm, vm->error_val);
++      if (err) *err = msg; else free(msg);
++      vm->has_error = 0;
++      return -1;
++    }
++    if (out) *out = res;
++    return 0;
++  }
++  if (!is_obj(callee, OBJ_CLOSURE)) {
++    if (err) {
++      char buf[128];
++      snprintf(buf, sizeof buf, "value of type %s is not callable", vm_type_name(vm, callee));
++      *err = por_strdup(buf);
++    }
++    return -1;
++  }
++  Closure *cl = (Closure *)callee.o;
++  if (cl->proto_idx < 0 || cl->proto_idx >= vm->im->n_protos) {
++    if (err) *err = por_strdup("internal: bad closure proto index");
++    return -1;
++  }
++  Proto *proto = &vm->im->protos[cl->proto_idx];
++  if (proto->arity != argc) {
++    if (err) {
++      char buf[192];
++      snprintf(buf, sizeof buf, "'%s' expects %d argument%s but got %d",
++               cl->proto_name ? cl->proto_name : "function",
++               proto->arity, proto->arity == 1 ? "" : "s", argc);
++      *err = por_strdup(buf);
++    }
++    return -1;
++  }
++  int saved_start = vm->start_depth;
++  int saved_no_trace = vm->no_trace;
++  int base_top = vm->top;
++  vm->no_trace = 1; /* errors are reported to the embedder via *err */
++  vm->start_depth = vm->nframes;
++  push(vm, callee);
++  for (int i = 0; i < argc; i++) push(vm, args[i]);
++  setup_frame(vm, base_top, cl);
++  if (vm->has_error) {
++    char *msg = vm_value_string(vm, vm->error_val);
++    if (err) *err = msg; else free(msg);
++    vm->has_error = 0;
++    vm->nframes = vm->start_depth;
++    vm->top = base_top;
++    vm->start_depth = saved_start;
++    vm->no_trace = saved_no_trace;
++    return -1;
++  }
++  int r = run(vm);
++  if (r != 0) {
++    char *msg = vm_value_string(vm, vm->error_val);
++    if (err) *err = msg; else free(msg);
++    vm->has_error = 0;
++    vm->nframes = vm->start_depth;
++    vm->top = base_top;
++    vm->start_depth = saved_start;
++    vm->no_trace = saved_no_trace;
++    return -1;
++  }
++  Value result = val_nil();
++  if (vm->top > base_top) result = pop(vm);
++  vm->top = base_top;
++  vm->nframes = vm->start_depth;
++  vm->start_depth = saved_start;
++  vm->no_trace = saved_no_trace;
++  if (out) *out = result;
++  return 0;
++}
+diff -ruN a/src/vm.h b/src/vm.h
+--- a/src/vm.h
++++ b/src/vm.h
+@@ -4,6 +4,7 @@
+  * per-frame exception handlers and a custom error propagation system. */
+ 
+ #include "value.h"
++#include "dbg_hooks.h"
+ 
+ #define VM_MAX_FRAMES 1024
+ #define VM_MAX_TRIES 128
+@@ -51,6 +52,12 @@
+ 
+   FILE *in, *out;
+   int exit_requested, exit_code;
++
++  /* ---- debugger integration (NULL/false for a plain runtime) ---------- */
++  const DbgHooks *dbg;      /* attached by the debugger; hooks are never
++                               called when NULL (zero overhead path) */
++  Value *dbg_roots;          /* GC roots owned by the debugger */
++  int n_dbg_roots, cap_dbg_roots;
+ };
+ 
+ typedef struct {
+@@ -73,6 +80,14 @@
+ /* Run a single proto as a 0-argument call inside a module (REPL). */
+ int vm_run_snippet(VM *vm, int module_idx, int proto_idx, char **err);
+ 
++/* Call any runtime value (closure or native) from embedder/debugger code.
++ * The call runs with the interpreter's real semantics; the debugger hooks
++ * still fire (the debugger suppresses stops during evaluation). On success
++ * returns 0 and stores the result in *out; on a raised error returns -1 and
++ * sets *err (malloc'd message) with vm->has_error cleared. */
++int vm_call_value(VM *vm, Value callee, const Value *args, int argc,
++                  Value *out, char **err);
++
+ /* Grow a module's global table (REPL adds globals across snippets). */
+ int vm_ensure_globals(VM *vm, int module_idx, int n_globals, char **err);
+ 

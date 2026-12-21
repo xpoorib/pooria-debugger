@@ -1,0 +1,15 @@
+# build artifacts
+runtime/por
+runtime/por.exe
+runtime/pordbg
+runtime/pordbg.exe
+runtime/libpor.a
+runtime/build/
+runtime/tests/unit
+runtime/tests/unit.exe
+runtime/tests/pkg
+runtime/tests/pkg.exe
+runtime/src/stdlib_gen.c
+vscode/node_modules/
+*.pbc
+*.o

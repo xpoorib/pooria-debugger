@@ -1,0 +1,100 @@
+{
+  "name": "pooria-debug",
+  "displayName": "POORIA Debugger",
+  "description": "Debug POORIA programs with pordbg (breakpoints, stepping, variables, evaluation).",
+  "version": "0.1.0",
+  "publisher": "pooria",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Debuggers",
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onDebug",
+    "onLanguage:pooria"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "pooria",
+        "aliases": [
+          "POORIA",
+          "pooria"
+        ],
+        "extensions": [
+          ".por"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "pooria"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "pooria",
+        "label": "POORIA (pordbg)",
+        "languages": [
+          "pooria"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Path to the .por program to debug.",
+                "default": "${file}"
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Stop before the first instruction executes.",
+                "default": false
+              },
+              "stdin": {
+                "type": "string",
+                "description": "Optional file fed to the program's input()/read_line()."
+              },
+              "pordbgPath": {
+                "type": "string",
+                "description": "Path to the pordbg binary (defaults to runtime/pordbg next to the workspace)."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "pooria",
+            "request": "launch",
+            "name": "Debug POORIA program",
+            "program": "${file}",
+            "stopOnEntry": false
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "POORIA: Debug program",
+            "description": "Launch pordbg on the active .por file",
+            "body": {
+              "type": "pooria",
+              "request": "launch",
+              "name": "Debug POORIA program",
+              "program": "^\"\\${file}\"",
+              "stopOnEntry": false
+            }
+          }
+        ],
+        "program": "./extension.js",
+        "runtime": "node"
+      }
+    ]
+  }
+}
