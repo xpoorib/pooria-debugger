@@ -1,0 +1,19 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "pooria",
+      "request": "launch",
+      "name": "Debug POORIA program",
+      "program": "${file}",
+      "stopOnEntry": false
+    },
+    {
+      "type": "pooria",
+      "request": "launch",
+      "name": "Debug POORIA program (stop on entry)",
+      "program": "${file}",
+      "stopOnEntry": true
+    }
+  ]
+}

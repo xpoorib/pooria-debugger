@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        cc: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential python3 patch
+          if [ "${{ matrix.cc }}" = "clang" ]; then sudo apt-get install -y clang; fi
+
+      - name: Build runtime, debugger and tests
+        env:
+          CC: ${{ matrix.cc }}
+        run: |
+          cd runtime
+          make -j"$(nproc)" por pordbg tests/unit tests/pkg
+
+      - name: Upstream runtime suites (instrumentation must be behaviour-neutral)
+        env:
+          CC: ${{ matrix.cc }}
+        run: |
+          cd runtime
+          make test-runtime
+
+      - name: Debugger suites (unit, terminal CLI, DAP)
+        env:
+          CC: ${{ matrix.cc }}
+        run: |
+          cd runtime
+          make test-debugger
+
+      - name: Static library builds
+        env:
+          CC: ${{ matrix.cc }}
+        run: |
+          cd runtime
+          make libpor.a
+
+  patch-verification:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install patch
+        run: sudo apt-get update && sudo apt-get install -y patch
+      - name: runtime/src equals vendor snapshot + debug-hook patch
+        run: bash scripts/verify-upstream.sh
+
+  examples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: cd runtime && make -j"$(nproc)" por pordbg
+      - name: Run the debug examples
+        run: |
+          cd runtime
+          ./por check ../examples/debug_demo.por
+          ./por run ../examples/debug_demo.por
+          ./pordbg -b 28 ../examples/debug_demo.por < ../examples/pordbg_session.txt > /tmp/session.out
+          grep -q "\[breakpoint\]" /tmp/session.out
+          grep -q "fib sum 1..8 = 54" /tmp/session.out
+      - name: DAP smoke test
+        run: python3 examples/dap_smoke.py examples/debug_demo.por
+      - name: DAP scripted session
+        run: python3 scripts/dap-session.py runtime/pordbg examples/debug_demo.por 28
