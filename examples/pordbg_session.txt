@@ -1,7 +1,7 @@
 # Example terminal debugger session (commands piped into pordbg).
 #
 #   cd runtime && make
-#   ./pordbg -b 28 ../examples/debug_demo.por < ../examples/pordbg_session.txt
+#   ./pordbg -b 28 ../examples/debug_demo.pooria < ../examples/pordbg_session.txt
 #
 # The breakpoint is on the loop body. The loop runs 8 times# this script
 # inspects the first hit, evaluates expressions, steps once and finishes.

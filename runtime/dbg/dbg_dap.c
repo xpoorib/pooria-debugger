@@ -846,7 +846,7 @@ static void handle_initialize(Dap *d, int req_seq, const Json *args) {
 }
 
 static void handle_attach(Dap *d, int req_seq, const Json *args) {
-  /* Attach behaves like launch: the debuggee is the .por program. */
+  /* Attach behaves like launch: the debuggee is the .pooria program. */
   handle_launch(d, req_seq, args);
 }
 

@@ -67,12 +67,12 @@ jobs:
       - name: Run the debug examples
         run: |
           cd runtime
-          ./por check ../examples/debug_demo.por
-          ./por run ../examples/debug_demo.por
-          ./pordbg -b 28 ../examples/debug_demo.por < ../examples/pordbg_session.txt > /tmp/session.out
+          ./por check ../examples/debug_demo.pooria
+          ./por run ../examples/debug_demo.pooria
+          ./pordbg -b 28 ../examples/debug_demo.pooria < ../examples/pordbg_session.txt > /tmp/session.out
           grep -q "\[breakpoint\]" /tmp/session.out
           grep -q "fib sum 1..8 = 54" /tmp/session.out
       - name: DAP smoke test
-        run: python3 examples/dap_smoke.py examples/debug_demo.por
+        run: python3 examples/dap_smoke.py examples/debug_demo.pooria
       - name: DAP scripted session
-        run: python3 scripts/dap-session.py runtime/pordbg examples/debug_demo.por 28
+        run: python3 scripts/dap-session.py runtime/pordbg examples/debug_demo.pooria 28

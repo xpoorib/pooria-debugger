@@ -19,7 +19,7 @@ make pordbg
    (or open `vscode/` and press F5 with the Extension Development Host).
 2. Open a folder containing `runtime/pordbg` (or set `PORDBG` in the
    environment, or `"pordbgPath"` in the launch configuration).
-3. Open a `.por` file, add breakpoints, and press F5 with the
+3. Open a `.pooria` file, add breakpoints, and press F5 with the
    **Debug POORIA program** configuration:
 
 ```json

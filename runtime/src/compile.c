@@ -304,14 +304,14 @@ static ModuleInfo *use_hook(void *ud, const char *name, const char *path,
       }
     }
     file_text = read_file_or_null(cand, &src_name);
-    /* Decide ".por" fallback on the BASENAME: `../lib/util` contains dots
+    /* Decide ".pooria" fallback on the BASENAME: `../lib/util` contains dots
      * from the parent segments but has no extension. */
     const char *base = strrchr(path, '/');
     base = base ? base + 1 : path;
     if (!file_text && !strchr(base, '.')) {
-      /* try adding .por */
+      /* try adding .pooria */
       char *cand2 = por_alloc(strlen(cand) + 5);
-      sprintf(cand2, "%s.por", cand);
+      sprintf(cand2, "%s.pooria", cand);
       file_text = read_file_or_null(cand2, &src_name);
       if (file_text) { free(cand); cand = cand2; }
       else free(cand2);
@@ -355,7 +355,7 @@ static ModuleInfo *use_hook(void *ud, const char *name, const char *path,
     return NULL;
   }
 
-  /* display name for path imports: basename without the .por suffix */
+  /* display name for path imports: basename without the .pooria suffix */
   char display_buf[128];
   const char *display = name;
   if (path) {
@@ -363,7 +363,7 @@ static ModuleInfo *use_hook(void *ud, const char *name, const char *path,
     base = base ? base + 1 : (src_name ? src_name : path);
     snprintf(display_buf, sizeof display_buf, "%s", base);
     char *dot = strrchr(display_buf, '.');
-    if (dot && strcmp(dot, ".por") == 0) *dot = 0;
+    if (dot && strcmp(dot, ".pooria") == 0) *dot = 0;
     display = display_buf;
   }
 

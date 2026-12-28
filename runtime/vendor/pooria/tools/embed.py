@@ -9,7 +9,7 @@ def main():
     libdir, out = sys.argv[1], sys.argv[2]
     entries = []
     for fn in sorted(os.listdir(libdir)):
-        if not fn.endswith(".por"):
+        if not fn.endswith(".pooria"):
             continue
         name = fn[:-4]
         with open(os.path.join(libdir, fn), "r", encoding="utf-8") as f:

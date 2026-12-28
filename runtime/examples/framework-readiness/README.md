@@ -9,10 +9,10 @@ involved at runtime.
 
 ```sh
 # serve on127.0.0.1:8080 until Ctrl+C (idle timeout after ~100s)
-./por run examples/framework-readiness/app.por
+./por run examples/framework-readiness/app.pooria
 
 # test mode: serve exactly N requests then exit (used by the suite)
-POR_APP_PORT=0 POR_APP_MAX=4 ./por run examples/framework-readiness/app.por
+POR_APP_PORT=0 POR_APP_MAX=4 ./por run examples/framework-readiness/app.pooria
 ```
 
 Then, in another terminal:
@@ -30,11 +30,11 @@ curl -s -X PUT  -d '{}' http://127.0.0.1:8080/health   # 405
 
 | file | role |
 |------|------|
-| `app.por` | entry point: HTTP parse/respond loop, dispatcher, wiring |
-| `config.por` | `Config` record; defaults <- `key=value` file <- environment |
-| `router.por` | route table, `:param` path segments, query parameters |
-| `middleware.por` | `Func(handler) -> Func` onion chain (logging, headers) |
-| `handlers.por` | JSON endpoints over an in-memory item store |
+| `app.pooria` | entry point: HTTP parse/respond loop, dispatcher, wiring |
+| `config.pooria` | `Config` record; defaults <- `key=value` file <- environment |
+| `router.pooria` | route table, `:param` path segments, query parameters |
+| `middleware.pooria` | `Func(handler) -> Func` onion chain (logging, headers) |
+| `handlers.pooria` | JSON endpoints over an in-memory item store |
 
 Configuration precedence: built-in defaults, then the file named by
 `POR_APP_CONFIG` (`host=`, `port=`, `max_requests=` lines), then

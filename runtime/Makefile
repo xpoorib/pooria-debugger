@@ -43,10 +43,10 @@ HDRS     = $(wildcard src/*.h) $(wildcard dbg/*.h)
 all: por$(EXEEXT) pordbg$(EXEEXT)
 
 # Embedded standard-library sources: stdlib_gen.c is generated from
-# lib/*.por by tools/embed.py; stdlib_gen.h is a checked-in header.
+# lib/*.pooria by tools/embed.py; stdlib_gen.h is a checked-in header.
 GEN_SRC = src/stdlib_gen.c
 
-$(GEN_SRC): lib/*.por tools/embed.py
+$(GEN_SRC): lib/*.pooria tools/embed.py
 	$(PYTHON) tools/embed.py lib $(GEN_SRC)
 
 por$(EXEEXT): $(CORE_SRC) $(CLI_SRC) $(PKG_SRC) $(HDRS) $(GEN_SRC)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drive pordbg --dap through a scripted session (used by CI and docs).
 
-    python3 scripts/dap-session.py <pordbg> <program.por> <line>
+    python3 scripts/dap-session.py <pordbg> <program.pooria> <line>
 
 Runs: initialize -> launch -> setBreakpoints(line) -> configurationDone ->
 stopped -> stackTrace -> scopes -> variables -> evaluate -> next -> continue

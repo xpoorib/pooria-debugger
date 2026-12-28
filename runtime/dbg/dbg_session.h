@@ -199,7 +199,7 @@ DbgSession *dbg_session_new(void);
 void dbg_session_free(DbgSession *s);
 void dbg_session_set_frontend(DbgSession *s, const DbgFrontend *fe);
 
-/* Program configuration. `path` is the entry .por file. `stdin_path`
+/* Program configuration. `path` is the entry .pooria file. `stdin_path`
  * feeds the program's input()/read_line(); `input_text` (if set) is used
  * when stdin_path is NULL. `use_stdin` selects the process stdin as the
  * program's input (terminal debugger only; never in DAP mode). */

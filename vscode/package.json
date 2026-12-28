@@ -26,7 +26,7 @@
           "pooria"
         ],
         "extensions": [
-          ".por"
+          ".pooria"
         ],
         "configuration": "./language-configuration.json"
       }
@@ -51,7 +51,7 @@
             "properties": {
               "program": {
                 "type": "string",
-                "description": "Path to the .por program to debug.",
+                "description": "Path to the .pooria program to debug.",
                 "default": "${file}"
               },
               "stopOnEntry": {
@@ -82,7 +82,7 @@
         "configurationSnippets": [
           {
             "label": "POORIA: Debug program",
-            "description": "Launch pordbg on the active .por file",
+            "description": "Launch pordbg on the active .pooria file",
             "body": {
               "type": "pooria",
               "request": "launch",

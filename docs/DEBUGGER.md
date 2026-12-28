@@ -8,7 +8,7 @@ It ships as one binary with two frontends:
 
 | mode | command | use |
 |------|---------|-----|
-| terminal debugger | `pordbg prog.por` | interactive or scripted (piped) debugging |
+| terminal debugger | `pordbg prog.pooria` | interactive or scripted (piped) debugging |
 | DAP adapter | `pordbg --dap` | VS Code and any Debug Adapter Protocol client |
 
 Everything is built from `runtime/` with `make` (produces `por`, `pordbg`
@@ -19,14 +19,14 @@ and `libpor.a`).
 ```sh
 cd runtime
 make
-./pordbg examples/stats.por          # interactive terminal debugger
-printf 'continue\n' | ./pordbg -b 9 prog.por   # scripted
+./pordbg examples/stats.pooria          # interactive terminal debugger
+printf 'continue\n' | ./pordbg -b 9 prog.pooria   # scripted
 ```
 
 ```
-$ ./pordbg -b 9 /tmp/settest.por
-breakpoint 1 at /tmp/settest.por:9
-[breakpoint] /tmp/settest.por:9 in /tmp/settest.por
+$ ./pordbg -b 9 /tmp/settest.pooria
+breakpoint 1 at /tmp/settest.pooria:9
+[breakpoint] /tmp/settest.pooria:9 in /tmp/settest.pooria
     9	  set total to total + fib(i).
 (pordbg) locals
   i = 1	(Int)
@@ -42,7 +42,7 @@ total = 12
 Command-line options:
 
 ```
-pordbg [options] <program.por>
+pordbg [options] <program.pooria>
   -s, --stop-on-entry     stop before the first instruction executes
   -b, --break <spec>      break at <line>, <file>:<line> or <function>
                           (may be repeated)
@@ -83,7 +83,7 @@ are read line by line, so tests pipe command scripts into `pordbg`.
 ## DAP adapter
 
 `pordbg --dap` speaks the Debug Adapter Protocol (Content-Length framed
-JSON) on stdin/stdout. `pordbg --dap prog.por` preloads a program, though
+JSON) on stdin/stdout. `pordbg --dap prog.pooria` preloads a program, though
 a DAP client normally sends `launch` with `program`.
 
 ### Supported requests

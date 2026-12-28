@@ -28,18 +28,18 @@ to_int to_num`.
 
 ```sh
 make                    # builds ./por with gcc
-./por run examples/fizzbuzz.por
+./por run examples/fizzbuzz.pooria
 ./por repl              # interactive REPL (declarations persist)
 ```
 
 ```sh
-por run   <file.por>    # compile and execute
+por run   <file.pooria>    # compile and execute
 por run   <file.pbc>    # execute verified bytecode
-por build <file.por>    # compile to a .pbc file (verifies on load)
-por check <file.por>    # parse + analyze + verify, don't run
-por test  [paths...]    # run *_test.por programs (see --help)
+por build <file.pooria>    # compile to a .pbc file (verifies on load)
+por check <file.pooria>    # parse + analyze + verify, don't run
+por test  [paths...]    # run *_test.pooria programs (see --help)
 por fmt   [--check] <p> # format source in place; comments preserved
-por dis   <file>        # disassemble .por or .pbc
+por dis   <file>        # disassemble .pooria or .pbc
 por repl                 # REPL
 por version
 ```
@@ -66,7 +66,7 @@ por validate <path>     # validate manifests, lockfiles, registry docs, .ppkg
 | `.pbc` file format | ✅ CRC32-protected, verified on load |
 | Custom VM | ✅ frames, cells/upvalues, try/unwind, overflow guards |
 | Runtime values + GC | ✅ tagged values, mark-sweep collector |
-| Standard library | ✅ 15 modules (`lib/*.por`, embedded): IO, Files, Strings, Collections, Conversion, Math, Time, JSON, Binary, Encoding, Net, HTTP + the application stack **Web / API / DB** |
+| Standard library | ✅ 15 modules (`lib/*.pooria`, embedded): IO, Files, Strings, Collections, Conversion, Math, Time, JSON, Binary, Encoding, Net, HTTP + the application stack **Web / API / DB** |
 | CLI (`por`) + REPL | ✅ |
 | Package manager | ✅ `init/install/remove/update/list/search/info/verify/publish/validate`, lockfile, SHA-256 integrity, offline cache, local+remote registries |
 | Automated tests | ✅ 659 language unit + 149 package unit checks; 112 integration + 69 package-manager E2E + 21 examples + 124 spec tests; 8-target fuzz smoke |
@@ -77,15 +77,15 @@ por validate <path>     # validate manifests, lockfiles, registry docs, .ppkg
 
 ## Examples
 
-- `examples/fizzbuzz.por` — control flow
-- `examples/wordcount.por` — strings, maps, sorting
-- `examples/stats.por` — functions, lists, `Int → Num` widening
+- `examples/fizzbuzz.pooria` — control flow
+- `examples/wordcount.pooria` — strings, maps, sorting
+- `examples/stats.pooria` — functions, lists, `Int → Num` widening
 - `examples/framework-readiness/` — Web framework proof (spec §12.12)
 - `examples/database-readiness/` — storage engine proof (spec §12.14)
 - `examples/api-readiness/` — full JSON CRUD API on Web + API + DB
 
 ```sh
-./por run examples/wordcount.por
+./por run examples/wordcount.pooria
 ```
 
 ## The application stack
@@ -94,7 +94,7 @@ POORIA ships its own **framework + REST layer + database** — a web
 service runs with no Node, Python, or external server:
 
 ```sh
-./por run examples/api-readiness/server.por
+./por run examples/api-readiness/server.pooria
 # listening on http://127.0.0.1:<port>
 ```
 
@@ -177,7 +177,7 @@ src/              compiler + runtime (C11, no dependencies beyond libc/libm)
   manifest lockfile zip           manifest, lockfile, .ppkg archives
   http registry resolver          fetching, metadata, dependency resolution
   pkgman publish cmd_pkg          commands: init/install/…/publish/validate
-lib/*.por         standard library, embedded at build time via tools/embed.py
+lib/*.pooria         standard library, embedded at build time via tools/embed.py
 tests/            unit + integration suites
 examples/         runnable example programs
 docs/             architecture notes, roadmap

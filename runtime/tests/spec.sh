@@ -18,9 +18,9 @@ pass=0; fail=0
 # run_ok SECTION EXPECTED_STDOUT SOURCE
 run_ok() {
   local sec="$1" want="$2" src="$3"
-  printf '%s\n' "$src" > "$TMP/case.por"
+  printf '%s\n' "$src" > "$TMP/case.pooria"
   local got rc
-  got=$("$POR" run "$TMP/case.por" 2>&1); rc=$?
+  got=$("$POR" run "$TMP/case.pooria" 2>&1); rc=$?
   if [ "$rc" -eq 0 ] && [ "$got" = "$want" ]; then
     pass=$((pass+1))
   else
@@ -33,9 +33,9 @@ run_ok() {
 # run_match SECTION GREP_PATTERN SOURCE  (exit 0 and stdout+stderr match)
 run_match() {
   local sec="$1" pat="$2" src="$3"
-  printf '%s\n' "$src" > "$TMP/case.por"
+  printf '%s\n' "$src" > "$TMP/case.pooria"
   local out rc
-  out=$("$POR" run "$TMP/case.por" 2>&1); rc=$?
+  out=$("$POR" run "$TMP/case.pooria" 2>&1); rc=$?
   if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -qF -- "$pat"; then
     pass=$((pass+1))
   else
@@ -48,8 +48,8 @@ run_match() {
 # reject SECTION SOURCE  — must be a compile error
 reject() {
   local sec="$1" src="$2"
-  printf '%s\n' "$src" > "$TMP/bad.por"
-  if "$POR" check "$TMP/bad.por" >/dev/null 2>&1; then
+  printf '%s\n' "$src" > "$TMP/bad.pooria"
+  if "$POR" check "$TMP/bad.pooria" >/dev/null 2>&1; then
     fail=$((fail+1))
     echo "FAIL reject [$sec]: accepted but must be rejected"
   else
@@ -60,9 +60,9 @@ reject() {
 # reject_msg SECTION STDERR_PATTERN SOURCE — compile error matching pattern
 reject_msg() {
   local sec="$1" pat="$2" src="$3"
-  printf '%s\n' "$src" > "$TMP/bad.por"
+  printf '%s\n' "$src" > "$TMP/bad.pooria"
   local err rc
-  err=$("$POR" check "$TMP/bad.por" 2>&1 >/dev/null); rc=$?
+  err=$("$POR" check "$TMP/bad.pooria" 2>&1 >/dev/null); rc=$?
   if [ "$rc" -ne 0 ] && printf '%s' "$err" | grep -qF -- "$pat"; then
     pass=$((pass+1))
   else
@@ -75,9 +75,9 @@ reject_msg() {
 # fault_msg SECTION STDERR_PATTERN SOURCE — runs, exits 1, pattern on stderr
 fault_msg() {
   local sec="$1" pat="$2" src="$3"
-  printf '%s\n' "$src" > "$TMP/fault.por"
+  printf '%s\n' "$src" > "$TMP/fault.pooria"
   local err rc
-  err=$("$POR" run "$TMP/fault.por" 2>&1 >/dev/null); rc=$?
+  err=$("$POR" run "$TMP/fault.pooria" 2>&1 >/dev/null); rc=$?
   if [ "$rc" -eq 1 ] && printf '%s' "$err" | grep -qF -- "$pat"; then
     pass=$((pass+1))
   else

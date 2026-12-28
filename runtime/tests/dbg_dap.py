@@ -379,7 +379,7 @@ print(a).
 
 
 def test_straight_line_stepping():
-    path = os.path.join(tempfile.gettempdir(), "pordbg_step_%d.por" % os.getpid())
+    path = os.path.join(tempfile.gettempdir(), "pordbg_step_%d.pooria" % os.getpid())
     with open(path, "w") as f:
         f.write(STEP_PROGRAM)
     c = DapClient()
@@ -541,7 +541,7 @@ def test_pause(program):
         c.request("disconnect", {"terminateDebuggee": True})
     finally:
         c.close()
-    longprog = os.path.join(tempfile.gettempdir(), "pordbg_pause_%d.por" % os.getpid())
+    longprog = os.path.join(tempfile.gettempdir(), "pordbg_pause_%d.pooria" % os.getpid())
     with open(longprog, "w") as f:
         f.write("function spin(n as Int) as Int\n  let s be 0.\n  for i from 1 to n do\n" \
                 "    set s to s + i.\n  end\n  return s.\nend\nprint(spin(30000000)).\n")
@@ -573,8 +573,8 @@ def main():
         print("dbg_dap: pordbg not built (run make pordbg)", file=sys.stderr)
         return 2
     tmpdir = tempfile.mkdtemp(prefix="pordbg_dap_")
-    program = os.path.join(tmpdir, "prog.por")
-    raise_prog = os.path.join(tmpdir, "raise.por")
+    program = os.path.join(tmpdir, "prog.pooria")
+    raise_prog = os.path.join(tmpdir, "raise.pooria")
     with open(program, "w") as f:
         f.write(PROGRAM)
     with open(raise_prog, "w") as f:

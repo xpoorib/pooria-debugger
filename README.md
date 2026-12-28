@@ -46,16 +46,16 @@ Terminal:
 
 ```sh
 cd runtime
-./pordbg ../examples/debug_demo.por          # interactive
-./pordbg -b 28 ../examples/debug_demo.por    # break at line 28
-printf 'bt\nlocals\nprint fib(5)\nnext\ncontinue\n' | ./pordbg -b 28 ../examples/debug_demo.por
+./pordbg ../examples/debug_demo.pooria          # interactive
+./pordbg -b 28 ../examples/debug_demo.pooria    # break at line 28
+printf 'bt\nlocals\nprint fib(5)\nnext\ncontinue\n' | ./pordbg -b 28 ../examples/debug_demo.pooria
 ```
 
 Debug Adapter Protocol (VS Code, or any DAP client):
 
 ```sh
 ./pordbg --dap
-python3 ../examples/dap_smoke.py ../examples/debug_demo.por
+python3 ../examples/dap_smoke.py ../examples/debug_demo.pooria
 ```
 
 The VS Code extension lives in `vscode/` (see `vscode/README.md`).

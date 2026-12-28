@@ -244,7 +244,7 @@ static int cmd_lint(int argc, char **argv) {
   for (int i = 0; i < argc; i++) {
     if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
       printf("usage: por lint [path]...\n"
-             "  Static checks over .por files: compiler diagnostics,\n"
+             "  Static checks over .pooria files: compiler diagnostics,\n"
              "  CRLF/trailing-whitespace/tab-indent hygiene, and\n"
              "  formatting drift. Default path is the current directory.\n"
              "  Exit codes: 0 clean, 1 findings, 2 usage/IO errors.\n");
@@ -260,7 +260,7 @@ static int cmd_lint(int argc, char **argv) {
   int total_findings = 0, files = 0, io_err = 0;
   for (int i = 0; i < npaths; i++) {
     int n = 0;
-    char **list = collect_files(paths[i], ".por", &n);
+    char **list = collect_files(paths[i], ".pooria", &n);
     if (!list) { io_err = 1; continue; }
     for (int k = 0; k < n; k++) {
       int f = lint_file(list[k]);
@@ -413,7 +413,7 @@ static int cmd_doc(int argc, char **argv) {
   int rc = 0;
   for (int i = 0; i < npaths && rc == 0; i++) {
     int n = 0;
-    char **list = collect_files(paths[i], ".por", &n);
+    char **list = collect_files(paths[i], ".pooria", &n);
     if (!list) { rc = 2; break; }
     for (int k = 0; k < n; k++) {
       if (doc_file(list[k], out) != 0) { rc = 2; break; }
@@ -581,19 +581,19 @@ static void usage(FILE *out) {
     "pooria %s - the POORIA programming language\n"
     "\n"
     "usage:\n"
-    "  por run <file.por>       compile and execute a program\n"
+    "  por run <file.pooria>       compile and execute a program\n"
     "  por run <file.pbc>       execute compiled bytecode\n"
-    "  por build <file.por> [-o out.pbc]\n"
+    "  por build <file.pooria> [-o out.pbc]\n"
     "                           compile to a .pbc bytecode file\n"
-    "  por check <file.por>     parse, analyze and verify without running\n"
-    "  por test [paths...]      run *_test.por programs (see --help)\n"
+    "  por check <file.pooria>     parse, analyze and verify without running\n"
+    "  por test [paths...]      run *_test.pooria programs (see --help)\n"
     "  por fmt [--check] <path> format source in place (comments kept)\n"
     "  por lint [path]...      static checks (compile, hygiene, fmt)\n"
     "  por doc [path]... [-o F] generate Markdown API docs\n"
     "  por clean [dir]         remove build artifacts (*.pbc)\n"
-    "  por dis <file>           disassemble a .por or .pbc file\n"
+    "  por dis <file>           disassemble a .pooria or .pbc file\n"
     "  por repl                 start the interactive REPL\n"
-    "  por <file.por>           shorthand for 'por run'\n"
+    "  por <file.pooria>           shorthand for 'por run'\n"
     "  por version              print the version\n"
     "\n"
     "package manager:\n"
@@ -652,7 +652,7 @@ int main(int argc, char **argv) {
     if (!out) {
       snprintf(buf, sizeof buf, "%s", argv[2]);
       char *dot = strrchr(buf, '.');
-      if (dot && strcmp(dot, ".por") == 0) strcpy(dot, ".pbc");
+      if (dot && strcmp(dot, ".pooria") == 0) strcpy(dot, ".pbc");
       else strncat(buf, ".pbc", sizeof buf - strlen(buf) - 1);
       out = buf;
     }
@@ -725,7 +725,7 @@ int main(int argc, char **argv) {
     fprintf(stderr, "por %s: not available in this release (see ROADMAP.md)\n", cmd);
     return 2;
   }
-  /* shorthand: por file.por */
+  /* shorthand: por file.pooria */
   if (argc == 2) {
     size_t n = strlen(cmd);
     if (n > 4 && strcmp(cmd + n - 4, ".pbc") == 0) return cmd_run_pbc(cmd);

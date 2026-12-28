@@ -1,7 +1,7 @@
 /* pordbg: the POORIA debugger.
  *
- *   pordbg [options] <program.por> [program args...]
- *   pordbg --dap [-- <program.por>]     speak DAP on stdin/stdout
+ *   pordbg [options] <program.pooria> [program args...]
+ *   pordbg --dap [-- <program.pooria>]     speak DAP on stdin/stdout
  *
  * Options:
  *   -s, --stop-on-entry        stop at the first instruction
@@ -24,8 +24,8 @@
 static void usage(FILE *f) {
   fputs(
       "usage:\n"
-      "  pordbg [options] <program.por> [program args...]\n"
-      "  pordbg --dap [-- <program.por>]\n"
+      "  pordbg [options] <program.pooria> [program args...]\n"
+      "  pordbg --dap [-- <program.pooria>]\n"
       "\n"
       "options:\n"
       "  -s, --stop-on-entry     stop before the first instruction executes\n"

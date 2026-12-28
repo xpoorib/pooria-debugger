@@ -2,7 +2,7 @@
  *
  * The session runs the program on the main thread; while stopped it calls
  * wait(), which reads commands from stdin until a resuming command. This
- * makes the debugger scriptable: pipe commands into `pordbg -s prog.por`. */
+ * makes the debugger scriptable: pipe commands into `pordbg -s prog.pooria`. */
 #include "dbg_cli.h"
 #include "dbg_internal.h"
 #include <stdio.h>

@@ -89,7 +89,7 @@ the real VM), not unfinished features hidden behind stubs.
   debuggee (as DAP specifies).
 - Debugging `.pbc` bytecode files is not supported (debug info is
   produced from source by the compiler); the debugger reports this and
-  asks for the `.por` source.
+  asks for the `.pooria` source.
 
 ## Unsupported DAP features
 

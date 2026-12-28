@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Minimal DAP client for pordbg --dap: a smoke test you can run by hand.
 
-    python3 examples/dap_smoke.py ../examples/debug_demo.por
+    python3 examples/dap_smoke.py ../examples/debug_demo.pooria
 
 Starts `pordbg --dap`, sets a breakpoint on the loop body, runs to it,
 prints locals/globals, evaluates an expression, steps, and continues.
@@ -70,7 +70,7 @@ class Dap:
 
 def main():
     if len(sys.argv) < 2:
-        print("usage: dap_smoke.py <program.por>", file=sys.stderr)
+        print("usage: dap_smoke.py <program.pooria>", file=sys.stderr)
         return 2
     program = os.path.realpath(sys.argv[1])
     here = os.path.dirname(os.path.abspath(__file__))
@@ -82,7 +82,7 @@ def main():
     print(d.request("initialize", {"adapterID": "pooria"})["success"], "initialize")
     d.wait_event("initialized")
     print(d.request("launch", {"program": program})["success"], "launch")
-    line = 28  # `set total to total + fib(i).` in debug_demo.por
+    line = 28  # `set total to total + fib(i).` in debug_demo.pooria
     r = d.request("setBreakpoints", {
         "source": {"path": program},
         "breakpoints": [{"line": line, "condition": "i == 5"}],

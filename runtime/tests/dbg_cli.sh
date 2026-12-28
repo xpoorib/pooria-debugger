@@ -37,7 +37,7 @@ if [ ! -x "$PORDBG" ]; then
   exit 2
 fi
 
-PROG="$TMP/prog.por"
+PROG="$TMP/prog.pooria"
 cat > "$PROG" <<'EOF'
 function fib(n as Int) as Int
   if n < 2 then
@@ -52,7 +52,7 @@ end
 print("total = " + to_text(total)).
 EOF
 
-STRAIGHT="$TMP/straight.por"
+STRAIGHT="$TMP/straight.pooria"
 cat > "$STRAIGHT" <<'EOF'
 let a be 1.
 let b be a + 1.
@@ -134,12 +134,12 @@ out="$(printf 'nonsense\nprint nope\ncontinue\n' | "$PORDBG" -b 9 "$PROG" 2>&1)"
 check "unknown command is reported" "$(has "$out" "unknown command 'nonsense'")"
 check "bad expression reports an error" "$(has "$out" "error:")"
 
-out="$("$PORDBG" /nonexistent/file.por 2>&1)"
+out="$("$PORDBG" /nonexistent/file.pooria 2>&1)"
 rc=$?
 check "missing program is rejected" "$(has "$out" "cannot open program")"
 check "missing program exits non-zero" "$([ $rc -ne 0 ] && echo 1 || echo 0)"
 
-BROKEN="$TMP/broken.por"
+BROKEN="$TMP/broken.pooria"
 printf 'let x be .\n' > "$BROKEN"
 out="$("$PORDBG" "$BROKEN" 2>&1)"
 rc=$?
@@ -147,7 +147,7 @@ check "compile error is reported" "$(has "$out" "error:")"
 check "compile error exits non-zero" "$([ $rc -ne 0 ] && echo 1 || echo 0)"
 
 # ---- 8. runtime error / uncaught exception ----------------------------------
-BOOM="$TMP/boom.por"
+BOOM="$TMP/boom.pooria"
 cat > "$BOOM" <<'EOF'
 function boom(x as Int) as Int
   if x == 2 then
@@ -167,7 +167,7 @@ check "dis prints instructions" "$(has "$out" "load_")"
 check "list shows source context" "$(has "$out" ">")"
 
 # ---- 10. stdin input to the program -----------------------------------------
-INPUTP="$TMP/inp.por"
+INPUTP="$TMP/inp.pooria"
 cat > "$INPUTP" <<'EOF'
 let name be input("name? ").
 print("hi " + name).

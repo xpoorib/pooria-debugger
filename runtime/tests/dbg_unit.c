@@ -48,7 +48,7 @@ static void section(const char *name) {
   printf("run %s\n", name);
 }
 
-/* ---- a temp directory with .por programs -------------------------------- */
+/* ---- a temp directory with .pooria programs -------------------------------- */
 
 static char tmpdir[512];
 
@@ -283,7 +283,7 @@ static int count_named(DbgInfo *info, int pidx, const char *name, int *is_global
 
 static void test_info(void) {
   section("dbg_info collection");
-  char *path = write_prog("info_fib.por", PROG_FIB);
+  char *path = write_prog("info_fib.pooria", PROG_FIB);
   CompileSession cs;
   DbgInfo *info = NULL;
   Image *im = NULL;
@@ -308,7 +308,7 @@ static void test_info(void) {
   }
   char *modpath = dbg_path_normalize(path);
   CHECK(strcmp(fib ? (fib->file ? fib->file : "") : "", path) == 0 ||
-            (fib && fib->file && strstr(fib->file, "info_fib.por")),
+            (fib && fib->file && strstr(fib->file, "info_fib.pooria")),
         "fib records its source file");
   cs_free(&cs);
   dbg_info_free(info);
@@ -342,7 +342,7 @@ static int find_var(DbgVarList *vl, const char *name, DbgVariable **out) {
 
 static void test_session_basics(void) {
   section("dbg_session compile + breakpoints");
-  char *path = write_prog("sess_basic.por", PROG_STRAIGHT);
+  char *path = write_prog("sess_basic.pooria", PROG_STRAIGHT);
   char *err = NULL;
   DbgSession *s = new_session(path, &err);
   CHECK(s != NULL, "straight-line program compiles in a session");
@@ -416,7 +416,7 @@ static void inspect_on_stop(TestCap *c) {
 
 static void test_session_run_and_inspect(void) {
   section("dbg_session run + stop + inspect");
-  char *path = write_prog("sess_fib.por", PROG_FIB);
+  char *path = write_prog("sess_fib.pooria", PROG_FIB);
   TestCap c;
   char *err = NULL;
   DbgSession *s = new_session(path, &err);
@@ -465,7 +465,7 @@ static void step_on_stop(TestCap *c) {
 
 static void test_stepping_real(void) {
   section("dbg_session step over straight-line code");
-  char *path = write_prog("sess_step2.por", PROG_STRAIGHT);
+  char *path = write_prog("sess_step2.pooria", PROG_STRAIGHT);
   char *err = NULL;
   DbgSession *s = new_session(path, &err);
   CHECK(s != NULL, "program compiles");
@@ -491,7 +491,7 @@ static void test_stepping_real(void) {
 
 static void test_session_eval(void) {
   section("dbg_session evaluation + setVariable");
-  char *path = write_prog("sess_eval.por", PROG_FIB);
+  char *path = write_prog("sess_eval.pooria", PROG_FIB);
   char *err = NULL;
   DbgSession *s = new_session(path, &err);
   CHECK(s != NULL, "program compiles");
@@ -582,7 +582,7 @@ void eval_on_stop(TestCap *c) {
 
 static void test_closure_info(void) {
   section("dbg_info upvalues/captures");
-  char *path = write_prog("info_closure.por", PROG_CLOSURE);
+  char *path = write_prog("info_closure.pooria", PROG_CLOSURE);
   CompileSession cs;
   DbgInfo *info = NULL;
   Image *im = NULL;
@@ -612,7 +612,7 @@ static void test_closure_info(void) {
 
 static void test_record_eval(void) {
   section("dbg_session value inspection for records/lists/maps");
-  char *path = write_prog("sess_record.por", PROG_RECORD);
+  char *path = write_prog("sess_record.pooria", PROG_RECORD);
   char *err = NULL;
   DbgSession *s = new_session(path, &err);
   CHECK(s != NULL, "record program compiles");
@@ -690,7 +690,7 @@ static void test_flow_control_stop(void) {
       "  set s to s + boom(i).\n"
       "end\n"
       "print(s).\n";
-  char *path = write_prog("sess_exc.por", prog);
+  char *path = write_prog("sess_exc.pooria", prog);
   char *err = NULL;
   DbgSession *s = new_session(path, &err);
   CHECK(s != NULL, "exception program compiles");
@@ -730,7 +730,7 @@ void exc_on_stop(TestCap *c) {
 
 static void test_sources_and_disasm(void) {
   section("dbg_session sources + disassembly");
-  char *path = write_prog("sess_src.por", PROG_FIB);
+  char *path = write_prog("sess_src.pooria", PROG_FIB);
   char *err = NULL;
   DbgSession *s = new_session(path, &err);
   CHECK(s != NULL, "program compiles");
@@ -745,7 +745,7 @@ static void test_sources_and_disasm(void) {
   dbg_session_sources(s, &paths, &n);
   int found = 0;
   for (int i = 0; i < n; i++)
-    if (strstr(paths[i], "sess_src.por")) found = 1;
+    if (strstr(paths[i], "sess_src.pooria")) found = 1;
   CHECK(found, "sources lists the program");
   dbg_session_free_sources(paths, n);
 
@@ -775,7 +775,7 @@ static void test_sources_and_disasm(void) {
 
 static void test_session_errors(void) {
   section("dbg_session error handling");
-  char *path = write_prog("bad.por", "let x be .\n");
+  char *path = write_prog("bad.pooria", "let x be .\n");
   char *err = NULL;
   DbgSession *s = dbg_session_new();
   CHECK(dbg_session_set_program(s, path, NULL, &err) == 0, "set_program accepts the file");
@@ -788,7 +788,7 @@ static void test_session_errors(void) {
   /* missing program */
   s = dbg_session_new();
   err = NULL;
-  CHECK(dbg_session_set_program(s, "/no/such/file.por", NULL, &err) != 0,
+  CHECK(dbg_session_set_program(s, "/no/such/file.pooria", NULL, &err) != 0,
         "set_program rejects a missing file");
   CHECK(err != NULL, "error message set");
   free(err);

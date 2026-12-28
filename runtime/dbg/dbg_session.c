@@ -2115,7 +2115,7 @@ int dbg_session_set_program(DbgSession *s, const char *path,
   size_t plen = strlen(path);
   if (plen > 4 && strcmp(path + plen - 4, ".pbc") == 0) {
     if (err)
-      *err = por_strdup("debugging compiled .pbc files is not supported; debug the .por source");
+      *err = por_strdup("debugging compiled .pbc files is not supported; debug the .pooria source");
     return -1;
   }
   char *norm = dbg_path_normalize(path);

@@ -16,7 +16,7 @@ the database\'s exclusive lock for its lifetime).
 ## Run
 
 ```sh
-por run examples/api-readiness/server.por
+por run examples/api-readiness/server.pooria
 # listening on http://127.0.0.1:<port>
 ```
 

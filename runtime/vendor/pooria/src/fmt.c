@@ -722,7 +722,7 @@ static int cmp_str(const void *a, const void *b) {
   return strcmp(*(const char *const *)a, *(const char *const *)b);
 }
 
-/* Recursively collect "*.por" under dir (hidden entries skipped, symbolic
+/* Recursively collect "*.pooria" under dir (hidden entries skipped, symbolic
  * links never followed: no traversal outside the requested tree and no
  * symlink cycles). Returns the number of directories that could not be
  * read (reported explicitly, never silently). */
@@ -755,7 +755,7 @@ static int walk_dir(const char *dir, int depth, char ***files, int *n,
       continue;
     }
     size_t ln = strlen(e->d_name);
-    if (ln > 4 && strcmp(e->d_name + ln - 4, ".por") == 0) {
+    if (ln > 4 && strcmp(e->d_name + ln - 4, ".pooria") == 0) {
       if (*n == *cap) {
         *cap = *cap ? *cap * 2 : 16;
         *files = por_realloc(*files, (size_t)*cap * sizeof(char *));
@@ -793,7 +793,7 @@ int por_fmt_main(char **paths, int npaths, int check) {
     }
   }
   if (nfiles == 0) {
-    fprintf(stderr, "pooria fmt: no '.por' files found\n");
+    fprintf(stderr, "pooria fmt: no '.pooria' files found\n");
     free(files);
     return 2;
   }

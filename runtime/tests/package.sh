@@ -314,13 +314,13 @@ check "f9 baseline run" 0 "hello, world!" \
   bash -c "cd '$TMP/f9' && '$POR' run src/main.pooria"
 
 # a file that escape would resolve to, if containment did not exist
-cat > "$TMP/f9/.pooria/escape.por" <<'EOF'
+cat > "$TMP/f9/.pooria/escape.pooria" <<'EOF'
 function greet(name as Text) as Text
   return "ESCAPED".
 end
 EOF
 cat > "$TMP/f9/.pooria/packages/hello/1.0.0/src/main.pooria" <<'EOF'
-use "../../../../escape.por".
+use "../../../../escape.pooria".
 function greet(name as Text) as Text
   return "hello, " + name + "!".
 end
@@ -329,13 +329,13 @@ check_msg "f9 escape refused" 1 "escapes package 'hello'" \
   bash -c "cd '$TMP/f9' && '$POR' run src/main.pooria"
 
 # quoted imports inside the package (own directory) still work
-cat > "$TMP/f9/.pooria/packages/hello/1.0.0/src/side.por" <<'EOF'
+cat > "$TMP/f9/.pooria/packages/hello/1.0.0/src/side.pooria" <<'EOF'
 function side_greet(name as Text) as Text
   return "hello, " + name + "!".
 end
 EOF
 cat > "$TMP/f9/.pooria/packages/hello/1.0.0/src/main.pooria" <<'EOF'
-use "./side.por".
+use "./side.pooria".
 function greet(name as Text) as Text
   return side.side_greet(name).
 end
