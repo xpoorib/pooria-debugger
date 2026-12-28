@@ -1,5 +1,5 @@
 # Process 2 of the persistence proof: reopen the file written by
-# persist_write.por in a previous process, recover from the WAL,
+# persist_write.pooria in a previous process, recover from the WAL,
 # validate every record (version + CRC) and the per-page integrity.
 use Binary.
 use DB.

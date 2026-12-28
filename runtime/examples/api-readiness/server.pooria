@@ -5,7 +5,7 @@
 # the server). Not production software.
 #
 # Run:
-#   por run examples/api-readiness/server.por
+#   por run examples/api-readiness/server.pooria
 # It prints "listening on http://127.0.0.1:<port>" (port 0 = any).
 # Environment: POR_API_DB  - directory for items.db (default: temp)
 #              POR_API_HOST/POR_API_PORT - bind address (default 127.0.0.1:0)

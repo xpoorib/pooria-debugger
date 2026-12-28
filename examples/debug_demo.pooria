@@ -1,7 +1,7 @@
-# debug_demo.por - a small program to try the debugger on.
+# debug_demo.pooria - a small program to try the debugger on.
 #
 #   cd runtime && make
-#   ./pordbg -b 12 ../examples/debug_demo.por
+#   ./pordbg -b 12 ../examples/debug_demo.pooria
 #
 # Breakpoints worth trying: 4 (inside fib), 9 (inside make_counter's closure),
 # 12 (the loop body), 15 (the final print).

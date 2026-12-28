@@ -1,6 +1,6 @@
 # Process 1 of the persistence proof: create the database, write
 # records (direct + transactional), close cleanly. A SEPARATE process
-# (persist_read.por) reopens and validates them - see integration.sh
+# (persist_read.pooria) reopens and validates them - see integration.sh
 # db-persist-write / db-persist-read.
 use Binary.
 use DB.
