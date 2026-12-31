@@ -105,7 +105,7 @@ function respond(sock as Int, resp as Map[Any, Any]) as Void
 end
 
 function serve(cfg as Config, r as Router) as Void
-  let srv as Int be Net.tcp_listen(cfg.host, cfg.pooriat, 16).
+  let srv as Int be Net.tcp_listen(cfg.host, cfg.port, 16).
   print("LISTEN " + to_text(Net.tcp_local_port(srv))).
   let dispatcher be function(req as Map[Any, Any]) as Map[Any, Any]
     let target as Text be Conversion.expect_text(req["path"]).

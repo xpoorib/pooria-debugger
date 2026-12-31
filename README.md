@@ -80,6 +80,10 @@ The VS Code extension lives in `vscode/` (see `vscode/README.md`).
 
 ## Documentation
 
+- [docs/AUDIT.md](docs/AUDIT.md) — audit of the debugger's connection to
+  the real VM, bugs found and fixed, and the VM interfaces that missing
+  capabilities (columns, `.pbc` debugging, data breakpoints, reverse
+  execution) would require.
 - [docs/DEBUGGER.md](docs/DEBUGGER.md) — user guide (commands, DAP
   support, evaluation semantics).
 - [docs/RUNTIME_CHANGES.md](docs/RUNTIME_CHANGES.md) — the delta against

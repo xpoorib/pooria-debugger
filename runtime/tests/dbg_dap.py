@@ -568,6 +568,205 @@ def test_pause(program):
             pass
 
 
+
+CALL_PROGRAM = """function inner(x as Int) as Int
+  let y be x * 2.
+  return y + 1.
+end
+function outer(x as Int) as Int
+  let z be inner(x).
+  return z + 100.
+end
+let a be outer(5).
+print(a).
+"""
+
+COMPOSITE_PROGRAM = """type Point { x as Int, y as Int }
+let p be Point {x: 3, y: 4}.
+let xs be [10, 20, 30].
+let m be {"k": 7}.
+print(p.x).
+"""
+
+CAUGHT_PROGRAM = """function risky(x as Int) as Int
+  if x == 2 then
+    raise "boom-" + to_text(x).
+  end
+  return x.
+end
+let s be 0.
+for i from 1 to 3 do
+  attempt
+    set s to s + risky(i).
+  rescue e as Error
+    print("caught " + e.message).
+  end
+end
+print(s).
+"""
+
+
+def write_tmp(name, text):
+    path = os.path.join(tempfile.gettempdir(), "pordbg_%s_%d.pooria" % (name, os.getpid()))
+    with open(path, "w") as f:
+        f.write(text)
+    return path
+
+
+def remove_quiet(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def top_frame(c):
+    r = c.request("stackTrace", {"threadId": 1})
+    return r["body"]["stackFrames"][0]
+
+
+def test_step_in_out_and_locations():
+    program = write_tmp("call", CALL_PROGRAM)
+    c = DapClient()
+    try:
+        launch(c, program)
+        # breakpointLocations must come from the real line tables: line 2 is
+        # executable, line 999 and an unknown file have no location.
+        r = c.request("breakpointLocations", {"source": {"path": program}, "line": 2})
+        locs = r["body"]["breakpoints"]
+        check(locs == [{"line": 2}], "breakpointLocations returns executable line 2 (got %r)" % locs)
+        r = c.request("breakpointLocations", {"source": {"path": program}, "line": 999})
+        check(r["body"]["breakpoints"] == [], "breakpointLocations past the end is empty")
+        r = c.request("breakpointLocations",
+                      {"source": {"path": "/nonexistent/nope.pooria"}, "line": 1})
+        check(r["body"]["breakpoints"] == [], "breakpointLocations for unknown file is empty")
+
+        r = c.request("setBreakpoints",
+                      {"source": {"path": program}, "breakpoints": [{"line": 6}]})
+        check(r["body"]["breakpoints"][0]["verified"], "breakpoint at outer call line verified")
+        r = c.request("configurationDone")
+        ev = c.wait_event("stopped")
+        check(ev["body"]["reason"] == "breakpoint", "stopped at outer call line")
+        f = top_frame(c)
+        check(f["name"] == "outer" and f["line"] == 6, "top frame is outer at line 6")
+
+        r = c.request("stepIn", {"threadId": 1})
+        check(r.get("success"), "stepIn succeeds")
+        ev = c.wait_event("stopped")
+        check(ev["body"]["reason"] == "step", "stepIn stop reason is step")
+        frames = c.request("stackTrace", {"threadId": 1})["body"]["stackFrames"]
+        check(frames[0]["name"] == "inner" and frames[0]["line"] == 2,
+              "stepIn entered inner at line 2 (got %r)" % [(x["name"], x["line"]) for x in frames])
+        check(frames[1]["name"] == "outer" and frames[1]["line"] == 6,
+              "caller frame outer still at line 6")
+        r = c.request("evaluate", {"expression": "x", "context": "watch"})
+        check(r["body"]["result"] == "5", "inner parameter x == 5")
+
+        r = c.request("stepOut", {"threadId": 1})
+        check(r.get("success"), "stepOut succeeds")
+        ev = c.wait_event("stopped")
+        f = top_frame(c)
+        check(f["name"] == "outer" and f["line"] == 6,
+              "stepOut returned to outer at line 6 (got %r)" % f["name"])
+
+        r = c.request("next", {"threadId": 1})
+        ev = c.wait_event("stopped")
+        f = top_frame(c)
+        check(f["name"] == "outer" and f["line"] == 7,
+              "next over the call reached line 7 (got line %r)" % f["line"])
+        r = c.request("continue", {"threadId": 1})
+        c.wait_event("terminated", timeout=10)
+        c.request("disconnect", {"terminateDebuggee": True})
+    finally:
+        c.close()
+        remove_quiet(program)
+
+
+def test_evaluate_composite_and_pagination():
+    program = write_tmp("composite", COMPOSITE_PROGRAM)
+    c = DapClient()
+    try:
+        launch(c, program)
+        r = c.request("setBreakpoints",
+                      {"source": {"path": program}, "breakpoints": [{"line": 5}]})
+        r = c.request("configurationDone")
+        c.wait_event("stopped")
+
+        # Composite evaluate results carry a variablesReference so clients
+        # can expand them (previously always 0, a leaf).
+        r = c.request("evaluate", {"expression": "xs", "context": "watch"})
+        ref = r["body"].get("variablesReference", 0)
+        check(ref > 0, "evaluate xs returns a variablesReference")
+        rv = c.request("variables", {"variablesReference": ref})
+        vals = [v["value"] for v in rv["body"]["variables"]]
+        check(vals == ["10", "20", "30"], "xs children are 10, 20, 30 (got %r)" % vals)
+        # variables pagination: start/count slice the same list.
+        rv = c.request("variables", {"variablesReference": ref, "start": 1, "count": 1})
+        one = rv["body"]["variables"]
+        check(len(one) == 1 and one[0]["value"] == "20",
+              "variables(start=1,count=1) returns only the second element")
+
+        r = c.request("evaluate", {"expression": "p", "context": "watch"})
+        ref = r["body"].get("variablesReference", 0)
+        check(ref > 0, "evaluate p returns a variablesReference")
+        rv = c.request("variables", {"variablesReference": ref})
+        fields = {v["name"]: v["value"] for v in rv["body"]["variables"]}
+        check(fields == {"x": "3", "y": "4"}, "record children x=3 y=4 (got %r)" % fields)
+
+        r = c.request("evaluate", {"expression": "xs[1]", "context": "watch"})
+        check(r["body"].get("variablesReference", 0) == 0 and r["body"]["result"] == "20",
+              "scalar evaluate stays a leaf")
+
+        r = c.request("continue", {"threadId": 1})
+        c.wait_event("terminated", timeout=10)
+        c.request("disconnect", {"terminateDebuggee": True})
+    finally:
+        c.close()
+        remove_quiet(program)
+
+
+def test_caught_exception_breakpoint():
+    program = write_tmp("caught", CAUGHT_PROGRAM)
+    c = DapClient()
+    try:
+        launch(c, program)
+        r = c.request("setExceptionBreakpoints", {"filters": ["raised"]})
+        check(r.get("success"), "setExceptionBreakpoints(raised) succeeds")
+        r = c.request("configurationDone")
+        ev = c.wait_event("stopped")
+        check(ev["body"]["reason"] == "exception", "raised error stops the debugger")
+        check(ev["body"].get("description") == "error", "exception kind is error")
+
+        r = c.request("exceptionInfo", {"threadId": 1})
+        body = r["body"]
+        check(body.get("breakMode") == "always",
+              "caught exception breakMode is always (got %r)" % body.get("breakMode"))
+        check("boom-2" in body.get("description", ""), "exceptionInfo has the program message")
+
+        frames = c.request("stackTrace", {"threadId": 1})["body"]["stackFrames"]
+        check(frames[0]["name"] == "risky" and frames[0]["line"] == 3,
+              "exception stop is inside risky at the raise")
+
+        # Evaluation at an exception stop must work on the real VM and must
+        # not disturb the pending error (regression: it used to clear
+        # vm->has_error and corrupt the resumed program).
+        r = c.request("evaluate", {"expression": "x", "context": "watch"})
+        check(r.get("success") and r["body"]["result"] == "2",
+              "evaluate at exception stop sees x == 2")
+
+        r = c.request("continue", {"threadId": 1})
+        c.wait_event("terminated", timeout=10)
+        out = "".join(e["body"].get("output", "") for e in c.events_matching("output"))
+        check("caught boom-2" in out, "program rescue handler ran after continue")
+        exited = c.wait_event("exited", timeout=5)
+        check(exited["body"].get("exitCode") == 0,
+              "program exits 0 after the caught exception")
+        c.request("disconnect", {"terminateDebuggee": True})
+    finally:
+        c.close()
+        remove_quiet(program)
+
+
 def main():
     if not os.path.exists(PORDBG):
         print("dbg_dap: pordbg not built (run make pordbg)", file=sys.stderr)
@@ -586,6 +785,9 @@ def main():
     test_conditional_and_logpoint(program)
     test_stop_on_entry_and_terminate(program)
     test_pause(program)
+    test_step_in_out_and_locations()
+    test_evaluate_composite_and_pagination()
+    test_caught_exception_breakpoint()
 
     print("dbg_dap: %d checks, 0 failures" % CHECKS)
     return 0

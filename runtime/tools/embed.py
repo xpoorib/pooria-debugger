@@ -11,7 +11,11 @@ def main():
     for fn in sorted(os.listdir(libdir)):
         if not fn.endswith(".pooria"):
             continue
-        name = fn[:-4]
+        # Strip the full ".pooria" suffix (7 chars). The previous
+        # fn[:-4] assumed the old ".por" extension and registered every
+        # stdlib module as e.g. "Math.po", so `use Math.` could not find
+        # it in either `por` or `pordbg`.
+        name = fn[: -len(".pooria")]
         with open(os.path.join(libdir, fn), "r", encoding="utf-8") as f:
             text = f.read()
         entries.append((name, text))

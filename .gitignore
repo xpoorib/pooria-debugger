@@ -13,3 +13,4 @@ runtime/src/stdlib_gen.c
 vscode/node_modules/
 *.pbc
 *.o
+__pycache__/

@@ -47,6 +47,7 @@ pordbg [options] <program.pooria>
   -b, --break <spec>      break at <line>, <file>:<line> or <function>
                           (may be repeated)
   -i, --input <file>      feed <file> to the program's input()/read_line()
+      --catch <filter>    stop on exceptions: uncaught, raised, all, none
       --dap               run as a Debug Adapter Protocol server
       --version, -h       version / help
 ```
@@ -64,6 +65,7 @@ Commands (type `help`):
 | `break <file>:<line>` | break at file:line |
 | `break <function>` | break at the entry of a function |
 | `condition <id> <expr>` | stop only when `<expr>` is true (empty clears) |
+| `catch [filter]`      | stop on exceptions (`uncaught`/`raised`/`all`/`none`); no argument shows the current setting |
 | `delete <id>` | delete a breakpoint |
 | `info breakpoints`, `bps` | list breakpoints |
 | `bt`, `backtrace`, `where` | print the call stack |
@@ -79,6 +81,11 @@ Commands (type `help`):
 
 The terminal frontend is scriptable: when stdin is not a TTY, commands
 are read line by line, so tests pipe command scripts into `pordbg`.
+
+Pausing a running program in the terminal debugger is done with Ctrl-C
+(SIGINT): the hook poll turns it into a real pause before the next
+instruction, exactly like the DAP `pause` request. Exception stops can
+be enabled before running with `--catch`, or at any stop with `catch`.
 
 ## DAP adapter
 
@@ -97,8 +104,10 @@ a DAP client normally sends `launch` with `program`.
 - Execution: `continue`, `next`, `stepIn`, `stepOut`, `pause`,
   `steppingGranularity: "instruction"` on `stepIn`/`next`
 - Inspection: `threads`, `stackTrace`, `scopes` (Locals / Globals /
-  Modules), `variables`, `evaluate` (watch, hover, repl — repl allows
-  statements), `setVariable`, `setExpression`, `exceptionInfo`
+  Modules), `variables` (with `start`/`count` paging), `evaluate`
+  (watch, hover, repl — repl allows statements; composite results carry a
+  `variablesReference` so clients can expand them), `setVariable`,
+  `setExpression`, `exceptionInfo`
 - Sources/bytecode: `source`, `loadedSources`, `disassemble`
 
 Capabilities advertised: `supportsConfigurationDoneRequest`,
@@ -127,10 +136,12 @@ requests.
 
 ### Example session
 
-See `examples/dap/` for a runnable Python client that launches
+See `examples/dap_smoke.py` for a runnable Python client that launches
 `pordbg --dap`, sets breakpoints, steps, inspects variables and
-evaluates expressions. `vscode/` contains a VS Code extension manifest
-and a syntax-free launch configuration that starts `pordbg --dap`.
+evaluates expressions, and `runtime/tests/dbg_integration.py` for
+breakpoints inside imported modules and inside the standard library.
+`vscode/` contains a VS Code extension manifest and a launch
+configuration that starts `pordbg --dap`.
 
 ## Evaluation semantics
 

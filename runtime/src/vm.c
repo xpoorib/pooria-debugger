@@ -1108,15 +1108,33 @@ int vm_call_value(VM *vm, Value callee, const Value *args, int argc,
                   Value *out, char **err) {
   if (err) *err = NULL;
   if (out) *out = val_nil();
+  /* A debugger may evaluate at an exception stop, where an error is
+   * already pending (vm->has_error). The call below must neither be
+   * aborted by that pending error nor clear it (clearing it would make
+   * the interpreter resume mid-expression with a corrupted stack): save
+   * it (rooted against GC), clear it for the duration of the call, and
+   * restore it on every exit path. With no pending error this is a no-op. */
+  int saved_has_error = vm->has_error;
+  Value saved_error = vm->error_val;
+  if (saved_has_error) {
+    root_push(vm, saved_error);
+    vm->has_error = 0;
+  }
+#define POR_CALL_RESTORE() do { \
+    if (saved_has_error) { \
+      vm->has_error = 1; \
+      vm->error_val = saved_error; \
+      root_pop(vm, 1); \
+    } \
+  } while (0)
   if (is_obj(callee, OBJ_NATIVE)) {
     Native *nat = (Native *)callee.o;
     if (nat->arity >= 0 && nat->arity != argc) {
-      if (err) {
-        char buf[160];
-        snprintf(buf, sizeof buf, "native '%s' expects %d argument%s but got %d",
-                 nat->name, nat->arity, nat->arity == 1 ? "" : "s", argc);
-        *err = por_strdup(buf);
-      }
+      char buf[160];
+      snprintf(buf, sizeof buf, "native '%s' expects %d argument%s but got %d",
+               nat->name, nat->arity, nat->arity == 1 ? "" : "s", argc);
+      if (err) *err = por_strdup(buf);
+      POR_CALL_RESTORE();
       return -1;
     }
     Value *argv = por_calloc((size_t)(argc ? argc : 1), sizeof(Value));
@@ -1130,33 +1148,34 @@ int vm_call_value(VM *vm, Value callee, const Value *args, int argc,
       char *msg = vm_value_string(vm, vm->error_val);
       if (err) *err = msg; else free(msg);
       vm->has_error = 0;
+      POR_CALL_RESTORE();
       return -1;
     }
     if (out) *out = res;
+    POR_CALL_RESTORE();
     return 0;
   }
   if (!is_obj(callee, OBJ_CLOSURE)) {
-    if (err) {
-      char buf[128];
-      snprintf(buf, sizeof buf, "value of type %s is not callable", vm_type_name(vm, callee));
-      *err = por_strdup(buf);
-    }
+    char buf[128];
+    snprintf(buf, sizeof buf, "value of type %s is not callable", vm_type_name(vm, callee));
+    if (err) *err = por_strdup(buf);
+    POR_CALL_RESTORE();
     return -1;
   }
   Closure *cl = (Closure *)callee.o;
   if (cl->proto_idx < 0 || cl->proto_idx >= vm->im->n_protos) {
     if (err) *err = por_strdup("internal: bad closure proto index");
+    POR_CALL_RESTORE();
     return -1;
   }
   Proto *proto = &vm->im->protos[cl->proto_idx];
   if (proto->arity != argc) {
-    if (err) {
-      char buf[192];
-      snprintf(buf, sizeof buf, "'%s' expects %d argument%s but got %d",
-               cl->proto_name ? cl->proto_name : "function",
-               proto->arity, proto->arity == 1 ? "" : "s", argc);
-      *err = por_strdup(buf);
-    }
+    char buf[192];
+    snprintf(buf, sizeof buf, "'%s' expects %d argument%s but got %d",
+             cl->proto_name ? cl->proto_name : "function",
+             proto->arity, proto->arity == 1 ? "" : "s", argc);
+    if (err) *err = por_strdup(buf);
+    POR_CALL_RESTORE();
     return -1;
   }
   int saved_start = vm->start_depth;
@@ -1175,6 +1194,7 @@ int vm_call_value(VM *vm, Value callee, const Value *args, int argc,
     vm->top = base_top;
     vm->start_depth = saved_start;
     vm->no_trace = saved_no_trace;
+    POR_CALL_RESTORE();
     return -1;
   }
   int r = run(vm);
@@ -1186,6 +1206,7 @@ int vm_call_value(VM *vm, Value callee, const Value *args, int argc,
     vm->top = base_top;
     vm->start_depth = saved_start;
     vm->no_trace = saved_no_trace;
+    POR_CALL_RESTORE();
     return -1;
   }
   Value result = val_nil();
@@ -1195,5 +1216,7 @@ int vm_call_value(VM *vm, Value callee, const Value *args, int argc,
   vm->start_depth = saved_start;
   vm->no_trace = saved_no_trace;
   if (out) *out = result;
+  POR_CALL_RESTORE();
   return 0;
+#undef POR_CALL_RESTORE
 }

@@ -1,6 +1,6 @@
 diff -ruN a/src/ast.h b/src/ast.h
---- a/src/ast.h
-+++ b/src/ast.h
+--- a/src/ast.h	2026-12-31 07:26:30.039925031 +0000
++++ b/src/ast.h	2026-12-31 07:26:30.043925051 +0000
 @@ -129,6 +129,8 @@
    ModuleInfo *mod;      /* N_USE: imported module; N_IDENT RES_MODULE */
    FuncSig *sig;         /* resolved function signature (callee ident/member) */
@@ -11,8 +11,8 @@ diff -ruN a/src/ast.h b/src/ast.h
  
  Node *node_new(Arena *a, NodeKind kind, int line, int col, const char *file);
 diff -ruN a/src/bc.c b/src/bc.c
---- a/src/bc.c
-+++ b/src/bc.c
+--- a/src/bc.c	2026-12-31 07:26:30.039925031 +0000
++++ b/src/bc.c	2026-12-31 07:26:30.043925051 +0000
 @@ -1,5 +1,21 @@
  #include "bc.h"
  
@@ -36,8 +36,8 @@ diff -ruN a/src/bc.c b/src/bc.c
    /* NOP */ 0,
    /* PUSH_NIL TRUE FALSE */ 0, 0, 0,
 diff -ruN a/src/bc.h b/src/bc.h
---- a/src/bc.h
-+++ b/src/bc.h
+--- a/src/bc.h	2026-12-31 07:26:30.039925031 +0000
++++ b/src/bc.h	2026-12-31 07:26:30.043925051 +0000
 @@ -100,6 +100,10 @@
    Const *consts; int n_consts;
    RecordDef *records; int n_records;
@@ -60,8 +60,8 @@ diff -ruN a/src/bc.h b/src/bc.h
  /* ---- .pbc file format ------------------------------------------------ */
  #define POR_PBC_MAGIC   "POBC"
 diff -ruN a/src/codegen.c b/src/codegen.c
---- a/src/codegen.c
-+++ b/src/codegen.c
+--- a/src/codegen.c	2026-12-31 07:26:30.039925031 +0000
++++ b/src/codegen.c	2026-12-31 07:26:30.043925051 +0000
 @@ -76,7 +76,15 @@
  }
  
@@ -204,8 +204,8 @@ diff -ruN a/src/codegen.c b/src/codegen.c
    emit(&cg, OP_RET, 0, 0, 0, line0);
  
 diff -ruN a/src/codegen.h b/src/codegen.h
---- a/src/codegen.h
-+++ b/src/codegen.h
+--- a/src/codegen.h	2026-12-31 07:26:30.039925031 +0000
++++ b/src/codegen.h	2026-12-31 07:26:30.043925051 +0000
 @@ -13,4 +13,9 @@
   * Returns 0 on success (errors appended to env->errs). */
  int codegen_module(SemaEnv *env, Node *program, ModuleInfo *mod, Image *img);
@@ -217,9 +217,19 @@ diff -ruN a/src/codegen.h b/src/codegen.h
 +
  #endif
 diff -ruN a/src/compile.c b/src/compile.c
---- a/src/compile.c
-+++ b/src/compile.c
-@@ -439,6 +439,8 @@
+--- a/src/compile.c	2026-12-31 07:26:30.039925031 +0000
++++ b/src/compile.c	2026-12-31 07:26:30.043925051 +0000
+@@ -310,7 +310,8 @@
+     base = base ? base + 1 : path;
+     if (!file_text && !strchr(base, '.')) {
+       /* try adding .pooria */
+-      char *cand2 = por_alloc(strlen(cand) + 5);
++      /* ".pooria" plus the NUL terminator is 8 bytes (was 5 for ".por"). */
++      char *cand2 = por_alloc(strlen(cand) + 8);
+       sprintf(cand2, "%s.pooria", cand);
+       file_text = read_file_or_null(cand2, &src_name);
+       if (file_text) { free(cand); cand = cand2; }
+@@ -439,6 +440,8 @@
      if (cs->loading.len > 0) cs->loading.len--;
      return NULL;
    }
@@ -229,8 +239,8 @@ diff -ruN a/src/compile.c b/src/compile.c
    if (!reuse) vec_push(&cs->modules, mod);
    if (cs->loading.len > 0) cs->loading.len--;
 diff -ruN a/src/compile.h b/src/compile.h
---- a/src/compile.h
-+++ b/src/compile.h
+--- a/src/compile.h	2026-12-31 07:26:30.039925031 +0000
++++ b/src/compile.h	2026-12-31 07:26:30.043925051 +0000
 @@ -12,6 +12,13 @@
  #include "bc.h"
  #include "sema.h"
@@ -258,8 +268,8 @@ diff -ruN a/src/compile.h b/src/compile.h
  
  void cs_init(CompileSession *cs);
 diff -ruN a/src/dbg_hooks.c b/src/dbg_hooks.c
---- a/src/dbg_hooks.c
-+++ b/src/dbg_hooks.c
+--- a/src/dbg_hooks.c	1970-01-01 00:00:00.000000000 +0000
++++ b/src/dbg_hooks.c	2026-12-31 07:26:30.043925051 +0000
 @@ -0,0 +1,72 @@
 +#include "dbg_hooks.h"
 +#include "vm.h"
@@ -334,8 +344,8 @@ diff -ruN a/src/dbg_hooks.c b/src/dbg_hooks.c
 +  return off + sz;
 +}
 diff -ruN a/src/dbg_hooks.h b/src/dbg_hooks.h
---- a/src/dbg_hooks.h
-+++ b/src/dbg_hooks.h
+--- a/src/dbg_hooks.h	1970-01-01 00:00:00.000000000 +0000
++++ b/src/dbg_hooks.h	2026-12-31 07:26:30.043925051 +0000
 @@ -0,0 +1,60 @@
 +#ifndef POR_DBG_HOOKS_H
 +#define POR_DBG_HOOKS_H
@@ -397,9 +407,22 @@ diff -ruN a/src/dbg_hooks.h b/src/dbg_hooks.h
 +                      Image *im, int init_proto, const char *file);
 +
 +#endif
+diff -ruN a/src/fmt.c b/src/fmt.c
+--- a/src/fmt.c	2026-12-31 07:26:30.039925031 +0000
++++ b/src/fmt.c	2026-12-31 07:26:30.043925051 +0000
+@@ -755,7 +755,8 @@
+       continue;
+     }
+     size_t ln = strlen(e->d_name);
+-    if (ln > 4 && strcmp(e->d_name + ln - 4, ".pooria") == 0) {
++    /* ".pooria" is 7 chars (was ".por", 4, before the rename). */
++    if (ln > 7 && strcmp(e->d_name + ln - 7, ".pooria") == 0) {
+       if (*n == *cap) {
+         *cap = *cap ? *cap * 2 : 16;
+         *files = por_realloc(*files, (size_t)*cap * sizeof(char *));
 diff -ruN a/src/gc.c b/src/gc.c
---- a/src/gc.c
-+++ b/src/gc.c
+--- a/src/gc.c	2026-12-31 07:26:30.039925031 +0000
++++ b/src/gc.c	2026-12-31 07:26:30.043925051 +0000
 @@ -101,6 +101,8 @@
    for (int i = 0; i < vm->top; i++) gc_mark_value(vm, vm->stack[i]);
    for (int i = 0; i < vm->n_tmp_roots; i++)
@@ -410,8 +433,8 @@ diff -ruN a/src/gc.c b/src/gc.c
      if (vm->mod_objs[i]) gc_mark_obj(vm, (Obj *)vm->mod_objs[i]);
    if (vm->has_error) gc_mark_value(vm, vm->error_val);
 diff -ruN a/src/natives.c b/src/natives.c
---- a/src/natives.c
-+++ b/src/natives.c
+--- a/src/natives.c	2026-12-31 07:26:30.043925051 +0000
++++ b/src/natives.c	2026-12-31 07:26:30.043925051 +0000
 @@ -39,9 +39,8 @@
    Buf b;
    buf_init(&b);
@@ -435,8 +458,8 @@ diff -ruN a/src/natives.c b/src/natives.c
    Buf b;
    buf_init(&b);
 diff -ruN a/src/parser.c b/src/parser.c
---- a/src/parser.c
-+++ b/src/parser.c
+--- a/src/parser.c	2026-12-31 07:26:30.043925051 +0000
++++ b/src/parser.c	2026-12-31 07:26:30.043925051 +0000
 @@ -738,6 +738,7 @@
      if (!s) return NULL;
      list_push(p, &block->items, &block->n_items, s);
@@ -446,8 +469,8 @@ diff -ruN a/src/parser.c b/src/parser.c
  }
  
 diff -ruN a/src/sema.c b/src/sema.c
---- a/src/sema.c
-+++ b/src/sema.c
+--- a/src/sema.c	2026-12-31 07:26:30.043925051 +0000
++++ b/src/sema.c	2026-12-31 07:26:30.043925051 +0000
 @@ -1747,3 +1747,202 @@
    vec_free(&s.used_mods);
    return env->errs->len == s.failed;
@@ -652,8 +675,8 @@ diff -ruN a/src/sema.c b/src/sema.c
 +  return ok;
 +}
 diff -ruN a/src/sema.h b/src/sema.h
---- a/src/sema.h
-+++ b/src/sema.h
+--- a/src/sema.h	2026-12-31 07:26:30.043925051 +0000
++++ b/src/sema.h	2026-12-31 07:26:30.043925051 +0000
 @@ -57,4 +57,44 @@
  int sema_analyze(SemaEnv *env, Node *program, ModuleInfo *mod,
                   const char *from_dir, int next_global);
@@ -700,8 +723,8 @@ diff -ruN a/src/sema.h b/src/sema.h
 +
  #endif
 diff -ruN a/src/vm.c b/src/vm.c
---- a/src/vm.c
-+++ b/src/vm.c
+--- a/src/vm.c	2026-12-31 07:26:30.043925051 +0000
++++ b/src/vm.c	2026-12-31 07:26:30.047925071 +0000
 @@ -231,7 +231,14 @@
        vm_raise_msg(vm, "fault", "internal: instruction pointer out of range");
        continue;
@@ -735,7 +758,7 @@ diff -ruN a/src/vm.c b/src/vm.c
    free(vm);
  }
  
-@@ -1091,3 +1101,99 @@
+@@ -1091,3 +1101,122 @@
    fflush(vm->out);
    return r;
  }
@@ -746,15 +769,33 @@ diff -ruN a/src/vm.c b/src/vm.c
 +                  Value *out, char **err) {
 +  if (err) *err = NULL;
 +  if (out) *out = val_nil();
++  /* A debugger may evaluate at an exception stop, where an error is
++   * already pending (vm->has_error). The call below must neither be
++   * aborted by that pending error nor clear it (clearing it would make
++   * the interpreter resume mid-expression with a corrupted stack): save
++   * it (rooted against GC), clear it for the duration of the call, and
++   * restore it on every exit path. With no pending error this is a no-op. */
++  int saved_has_error = vm->has_error;
++  Value saved_error = vm->error_val;
++  if (saved_has_error) {
++    root_push(vm, saved_error);
++    vm->has_error = 0;
++  }
++#define POR_CALL_RESTORE() do { \
++    if (saved_has_error) { \
++      vm->has_error = 1; \
++      vm->error_val = saved_error; \
++      root_pop(vm, 1); \
++    } \
++  } while (0)
 +  if (is_obj(callee, OBJ_NATIVE)) {
 +    Native *nat = (Native *)callee.o;
 +    if (nat->arity >= 0 && nat->arity != argc) {
-+      if (err) {
-+        char buf[160];
-+        snprintf(buf, sizeof buf, "native '%s' expects %d argument%s but got %d",
-+                 nat->name, nat->arity, nat->arity == 1 ? "" : "s", argc);
-+        *err = por_strdup(buf);
-+      }
++      char buf[160];
++      snprintf(buf, sizeof buf, "native '%s' expects %d argument%s but got %d",
++               nat->name, nat->arity, nat->arity == 1 ? "" : "s", argc);
++      if (err) *err = por_strdup(buf);
++      POR_CALL_RESTORE();
 +      return -1;
 +    }
 +    Value *argv = por_calloc((size_t)(argc ? argc : 1), sizeof(Value));
@@ -768,33 +809,34 @@ diff -ruN a/src/vm.c b/src/vm.c
 +      char *msg = vm_value_string(vm, vm->error_val);
 +      if (err) *err = msg; else free(msg);
 +      vm->has_error = 0;
++      POR_CALL_RESTORE();
 +      return -1;
 +    }
 +    if (out) *out = res;
++    POR_CALL_RESTORE();
 +    return 0;
 +  }
 +  if (!is_obj(callee, OBJ_CLOSURE)) {
-+    if (err) {
-+      char buf[128];
-+      snprintf(buf, sizeof buf, "value of type %s is not callable", vm_type_name(vm, callee));
-+      *err = por_strdup(buf);
-+    }
++    char buf[128];
++    snprintf(buf, sizeof buf, "value of type %s is not callable", vm_type_name(vm, callee));
++    if (err) *err = por_strdup(buf);
++    POR_CALL_RESTORE();
 +    return -1;
 +  }
 +  Closure *cl = (Closure *)callee.o;
 +  if (cl->proto_idx < 0 || cl->proto_idx >= vm->im->n_protos) {
 +    if (err) *err = por_strdup("internal: bad closure proto index");
++    POR_CALL_RESTORE();
 +    return -1;
 +  }
 +  Proto *proto = &vm->im->protos[cl->proto_idx];
 +  if (proto->arity != argc) {
-+    if (err) {
-+      char buf[192];
-+      snprintf(buf, sizeof buf, "'%s' expects %d argument%s but got %d",
-+               cl->proto_name ? cl->proto_name : "function",
-+               proto->arity, proto->arity == 1 ? "" : "s", argc);
-+      *err = por_strdup(buf);
-+    }
++    char buf[192];
++    snprintf(buf, sizeof buf, "'%s' expects %d argument%s but got %d",
++             cl->proto_name ? cl->proto_name : "function",
++             proto->arity, proto->arity == 1 ? "" : "s", argc);
++    if (err) *err = por_strdup(buf);
++    POR_CALL_RESTORE();
 +    return -1;
 +  }
 +  int saved_start = vm->start_depth;
@@ -813,6 +855,7 @@ diff -ruN a/src/vm.c b/src/vm.c
 +    vm->top = base_top;
 +    vm->start_depth = saved_start;
 +    vm->no_trace = saved_no_trace;
++    POR_CALL_RESTORE();
 +    return -1;
 +  }
 +  int r = run(vm);
@@ -824,6 +867,7 @@ diff -ruN a/src/vm.c b/src/vm.c
 +    vm->top = base_top;
 +    vm->start_depth = saved_start;
 +    vm->no_trace = saved_no_trace;
++    POR_CALL_RESTORE();
 +    return -1;
 +  }
 +  Value result = val_nil();
@@ -833,11 +877,13 @@ diff -ruN a/src/vm.c b/src/vm.c
 +  vm->start_depth = saved_start;
 +  vm->no_trace = saved_no_trace;
 +  if (out) *out = result;
++  POR_CALL_RESTORE();
 +  return 0;
++#undef POR_CALL_RESTORE
 +}
 diff -ruN a/src/vm.h b/src/vm.h
---- a/src/vm.h
-+++ b/src/vm.h
+--- a/src/vm.h	2026-12-31 07:26:30.043925051 +0000
++++ b/src/vm.h	2026-12-31 07:26:30.047925071 +0000
 @@ -4,6 +4,7 @@
   * per-frame exception handlers and a custom error propagation system. */
  
@@ -874,3 +920,19 @@ diff -ruN a/src/vm.h b/src/vm.h
  /* Grow a module's global table (REPL adds globals across snippets). */
  int vm_ensure_globals(VM *vm, int module_idx, int n_globals, char **err);
  
+diff -ruN a/tools/embed.py b/tools/embed.py
+--- a/tools/embed.py	2026-12-31 07:26:30.047925071 +0000
++++ b/tools/embed.py	2026-12-31 07:26:30.051925091 +0000
+@@ -11,7 +11,11 @@
+     for fn in sorted(os.listdir(libdir)):
+         if not fn.endswith(".pooria"):
+             continue
+-        name = fn[:-4]
++        # Strip the full ".pooria" suffix (7 chars). The previous
++        # fn[:-4] assumed the old ".por" extension and registered every
++        # stdlib module as e.g. "Math.po", so `use Math.` could not find
++        # it in either `por` or `pordbg`.
++        name = fn[: -len(".pooria")]
+         with open(os.path.join(libdir, fn), "r", encoding="utf-8") as f:
+             text = f.read()
+         entries.append((name, text))

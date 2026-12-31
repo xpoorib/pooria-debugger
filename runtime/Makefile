@@ -87,6 +87,7 @@ test-debugger: pordbg$(EXEEXT) por$(EXEEXT) $(GEN_SRC)
 	./build/dbg_unit$(EXEEXT)
 	bash tests/dbg_cli.sh
 	$(PYTHON) tests/dbg_dap.py
+	$(PYTHON) tests/dbg_integration.py
 
 test: test-runtime test-debugger
 

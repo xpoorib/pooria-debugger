@@ -676,6 +676,37 @@ int dbg_session_set_instruction_breakpoints(DbgSession *s,
   return n;
 }
 
+/* Executable lines for `file` come straight from the protos' line tables:
+ * a line with a line-table entry in a proto compiled from that file is a
+ * line a source breakpoint can bind to (bp_resolve_source uses the same
+ * tables). Returns the first such line >= `line`, or none. */
+int dbg_session_breakpoint_locations(DbgSession *s, const char *file, int line,
+                                     int **out_lines) {
+  *out_lines = NULL;
+  if (!s->im || !s->info || !file || s->im_n_protos == 0) return 0;
+  if (line < 1) line = 1;
+  char *norm = dbg_path_normalize(file);
+  int best = 0;
+  for (int i = 0; i < s->info->n_funcs; i++) {
+    DbgFunc *df = &s->info->funcs[i];
+    if (df->proto_idx < 0 || df->proto_idx >= s->im_n_protos) continue;
+    if (!path_eq(s->info, df->file, norm)) continue;
+    const Proto *p = &s->im->protos[df->proto_idx];
+    for (int l = 0; l < p->nlines; l++) {
+      int ln = (int)p->line_val[l];
+      if (ln < line) continue;
+      if (best == 0 || ln < best) best = ln;
+    }
+  }
+  free(norm);
+  if (best == 0) return 0;
+  int *arr = calloc(1, sizeof(int));
+  if (!arr) return 0;
+  arr[0] = best;
+  *out_lines = arr;
+  return 1;
+}
+
 void dbg_session_set_exception_filters(DbgSession *s, int stop_uncaught,
                                        int stop_raised) {
   s->exc_uncaught = stop_uncaught;
@@ -1312,6 +1343,17 @@ int dbg_session_evaluate(DbgSession *s, int frame_id, const char *expr,
   s->in_evaluate++;
   int rc = dbg_eval_in_frame(s, vm_frame, expr, allow_statements, out);
   s->in_evaluate--;
+  /* A composite result (list/map/record/module/closure/error) gets a real
+   * variables reference so DAP clients can expand it. describe_value
+   * roots the value (via ref_add) before formatting it, and no VM
+   * allocation happens between the evaluator dropping its temporary roots
+   * and this call, so the value cannot be collected in between. */
+  if (rc == 0 && out->ok && out->has_value) {
+    Desc d = describe_value(s, vm_frame, out->result_value, NULL);
+    out->variables_ref = d.ref;
+    free(d.value);
+    free(d.type);
+  }
   return rc;
 }
 

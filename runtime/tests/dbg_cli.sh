@@ -157,6 +157,25 @@ function boom(x as Int) as Int
 end
 print(boom(1) + boom(2)).
 EOF
+CAUGHT="$TMP/caught.pooria"
+cat > "$CAUGHT" <<'EOF'
+function risky(x as Int) as Int
+  if x == 2 then
+    raise "boom-" + to_text(x).
+  end
+  return x.
+end
+let s be 0.
+for i from 1 to 3 do
+  attempt
+    set s to s + risky(i).
+  rescue e as Error
+    print("caught " + e.message).
+  end
+end
+print(s).
+EOF
+
 out="$(printf 'continue\n' | "$PORDBG" "$BOOM" 2>&1)"
 check "uncaught error reported" "$(has "$out" "uncaught error")"
 check "uncaught error is a fault" "$(has "$out" "division by zero")"
@@ -180,6 +199,59 @@ check "program reads stdin from -i file" "$(has "$out" "hi pooria")"
 # ---- 11. restart ------------------------------------------------------------
 out="$(printf 'restart\ncontinue\n' | "$PORDBG" -s "$STRAIGHT" 2>&1)"
 check "restart re-runs the program" "$(has "$out" "[entry]")"
+
+# ---- 12. exception breakpoints (catch) -----------------------------------
+# Caught error: stop on `raised`, inspect the raising frame, then continue
+# so the program's own rescue handler runs.
+out="$(printf 'catch\ncatch raised\ncontinue\nbt\nprint x\ncontinue\n' | \
+  "$PORDBG" -s "$TMP/caught.pooria" 2>&1)"
+check "catch with no argument shows the filters" "$(has "$out" "uncaught=off raised=off")"
+check "catch raised enables the raised filter" "$(has "$out" "raised=on")"
+check "caught error stops the debugger" "$(has "$out" "[exception]")"
+check "caught error reports will-be-caught" "$(has "$out" "(will be caught)")"
+check "evaluate at exception stop sees the parameter" "$(has "$out" "2")"
+check "program rescue handler runs after continue" "$(has "$out" "caught boom-2")"
+check "program still finishes correctly" "$(has "$out" "4")"
+
+# Uncaught error via --catch: the debugger stops instead of terminating so
+# the frame can be inspected; continuing then reports the error and the
+# pending VM error must survive evaluation (exit code stays 1).
+out="$(printf 'bt\nlocals\nprint x\ncontinue\n' | \
+  "$PORDBG" --catch uncaught "$BOOM" 2>&1)"
+rc=$?
+check "--catch uncaught stops at the fault" "$(has "$out" "(uncaught)")"
+check "evaluate at uncaught stop works" "$(has "$out" "2")"
+check "continuing reports the uncaught error" "$(has "$out" "exited with an error")"
+check "pending error survives evaluation (non-zero exit)" "$([ $rc -ne 0 ] && echo 1 || echo 0)"
+
+# ---- 13. stdlib program under the debugger --------------------------------
+# `use Math.` must resolve through the same embedded stdlib the `por`
+# binary uses; a breakpoint in user code calling into Math, and an
+# evaluation that calls Math, both execute on the real VM.
+STDLIBP="$TMP/stdlib.pooria"
+cat > "$STDLIBP" <<'EOF'
+use Math.
+function scale(x as Int) as Num
+  return Math.clamp(x, 0.0, 10.0).
+end
+let w be scale(25).
+print(w).
+print(Math.sqrt(81.0)).
+EOF
+out="$(printf 'locals\nprint Math.sqrt(81.0)\ncontinue\n' | \
+  "$PORDBG" -b 3 "$STDLIBP" 2>&1)"
+check "stdlib program stops in user function" "$(has "$out" "[breakpoint]")"
+check "evaluate calls real Math.sqrt" "$(has "$out" "9")"
+check "program uses Math.clamp" "$(has "$out" "10")"
+
+# ---- 14. .pbc programs are rejected, not faked -----------------------------
+if [ -x "$ROOT/por" ]; then
+  "$ROOT/por" build "$STRAIGHT" -o "$TMP/straight.pbc" >/dev/null 2>&1
+  out="$("$PORDBG" "$TMP/straight.pbc" 2>&1)"
+  rc=$?
+  check ".pbc debugging is rejected with an explanation" "$(has "$out" "not supported")"
+  check ".pbc rejection exits non-zero" "$([ $rc -ne 0 ] && echo 1 || echo 0)"
+fi
 
 echo "dbg_cli: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

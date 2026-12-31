@@ -296,6 +296,8 @@ int dbg_eval_in_frame(DbgSession *s, int vm_frame, const char *text,
   out->ok = 1;
   out->value = dbg_value_display(vm, result);
   out->type = por_strdup(vm_type_name(vm, result));
+  out->result_value = result;
+  out->has_value = 1;
   vm->n_dbg_roots = root_mark;
   free(writeback);
   dbg_eval_free_vars(vars, nvars);

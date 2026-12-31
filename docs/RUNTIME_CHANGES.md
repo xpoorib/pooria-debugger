@@ -3,8 +3,10 @@
 `runtime/vendor/pooria/` is a pristine snapshot of upstream
 `xpoorib/pooria-language` at commit `b52ee81`. `runtime/src/` is the same
 tree plus the instrumentation described here. The exact diff is
-`patches/upstream-debug-hooks.patch`; CI applies it to a pristine copy of
-the snapshot and checks that the instrumented tree matches byte for byte.
+`patches/upstream-debug-hooks.patch` (17 `src/` files plus
+`tools/embed.py`); CI applies it to a pristine copy of
+the snapshot and checks that the instrumented tree matches byte for byte
+(`scripts/verify-upstream.sh` diffs both `src/` and `tools/`).
 
 The instrumentation is **behaviour-neutral when no debugger is attached**:
 all hooks are gated on `vm->dbg != NULL`, and the unmodified upstream test
@@ -21,7 +23,10 @@ instrumented runtime.
    real proto line tables; evaluation compiles with the real type checker
    and executes on the real VM.
 3. **Small, auditable surface.** The upstream delta is a single patch
-   (≈870 lines, 16 files) that can be carried forward or upstreamed.
+   (≈940 lines, 18 files) that can be carried forward or upstreamed. It
+   also carries three `.por` → `.pooria` rename fixes the snapshot was
+   missing (see the `fmt.c`/`compile.c`/`embed.py` entries below) and
+   the `vm_call_value` pending-error restore.
 
 ## File-by-file summary
 
@@ -56,7 +61,11 @@ The contract between the runtime and a debugger:
   interpreter semantics: pushes args, `setup_frame`, `run`, returns the
   result or a malloc'd error message with `vm->has_error` cleared and
   tracing suppressed. Used by the debugger to execute compiled
-  evaluation snippets without disturbing the paused program.
+  evaluation snippets without disturbing the paused program. If an
+  error is *already pending* on entry (evaluation at an exception stop),
+  it is saved (rooted in the VM temp roots), cleared for the call, and
+  restored on every exit path — previously the call was aborted by the
+  pending error and then cleared it, corrupting the resumed program.
 
 ### `src/gc.c`
 
@@ -117,6 +126,19 @@ the `por` binary never collects debug info.
 - Implicit function/module epilogues (`push_nil; ret`) carry the line of
   the last body instruction instead of the declaration line, so stepping
   never reports a phantom line.
+
+### `.pooria` rename fixes carried in the patch
+
+The snapshot renamed `.por` to `.pooria` but left a few length assumptions
+behind; the patch fixes them so the instrumented runtime behaves:
+
+- `src/compile.c` — the quoted-import `.pooria` fallback allocated
+  `strlen(cand)+5` before `sprintf("%s.pooria")` (needs 8): a heap
+  overflow on every extension-less quoted import, found with ASan.
+- `src/fmt.c` — the directory walk compared the last 4 chars of a name
+  against `".pooria"` (7 chars), so `por fmt <dir>` found no files.
+- `tools/embed.py` — `fn[:-4]` registered stdlib modules as `Math.po`
+  instead of `Math`, breaking every `use Math.` in `por` and `pordbg`.
 
 ### `src/ast.h` / `src/parser.c`
 
