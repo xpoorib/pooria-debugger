@@ -887,7 +887,7 @@ cat > "$TMP/poccfg/cfgtest.pooria" <<'EOF'
 use "config".
 let c as Config be config.load().
 print(c.host).
-print(to_text(c.pooriat)).
+print(to_text(c.port)).
 print(to_text(c.max_requests)).
 EOF
 POR_APP_CONFIG="$TMP/poccfg/app.cfg"

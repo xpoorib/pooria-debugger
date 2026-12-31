@@ -320,13 +320,20 @@ static void build_scopes(Dap *d, int req_seq, const Json *args) {
   jw_free(&w);
 }
 
-static void send_variables_body(int req_seq, const DbgVarList *vl) {
+static void send_variables_range(int req_seq, const DbgVarList *vl,
+                                 long long start, long long count) {
+  /* DAP `variables` paging: start/count slice the full list (count 0 or
+   * absent means "the rest"). */
+  long long from = start > 0 ? start : 0;
+  long long to = vl->n;
+  if (count > 0 && from + count < to) to = from + count;
+  if (from > vl->n) from = vl->n;
   JW w;
   jw_init(&w);
   jw_begin_obj(&w);
   jw_key(&w, "variables");
   jw_begin_arr(&w);
-  for (int i = 0; i < vl->n; i++) {
+  for (long long i = from; i < to; i++) {
     const DbgVariable *v = &vl->items[i];
     jw_begin_obj(&w);
     jw_kv_str(&w, "name", v->name ? v->name : "");
@@ -346,13 +353,15 @@ static void send_variables_body(int req_seq, const DbgVarList *vl) {
 
 static void build_variables(Dap *d, int req_seq, const Json *args) {
   int ref = (int)jint(args, "variablesReference", 0);
+  long long start = jint(args, "start", 0);
+  long long count = jint(args, "count", 0);
   DbgVarList vl;
   if (dbg_session_variables(d->session, ref, &vl) != 0) {
     dbg_varlist_free(&vl);
     send_error(req_seq, "variables", "invalid variablesReference %d", ref);
     return;
   }
-  send_variables_body(req_seq, &vl);
+  send_variables_range(req_seq, &vl, start, count);
   dbg_varlist_free(&vl);
 }
 
@@ -617,17 +626,30 @@ static void build_set_exception_breakpoints(Dap *d, int req_seq, const Json *arg
 }
 
 static void build_breakpoint_locations(Dap *d, int req_seq, const Json *args) {
-  (void)d;
   const char *src = NULL;
   const Json *sobj = json_obj_get(args, "source");
   if (sobj) src = jstr(sobj, "path");
   int line = (int)jint(args, "line", 0);
-  (void)src;
-  /* We do not index every line; answer with the requested line when the
-   * program source exists. */
-  char body[256];
-  snprintf(body, sizeof body, "{\"breakpoints\":[{\"line\":%d}]}", line > 0 ? line : 1);
-  send_response(req_seq, "breakpointLocations", body);
+  /* Real locations from the compiled program's line tables (see
+   * dbg_session_breakpoint_locations): the first executable line in the
+   * file at or after the requested line, or none. */
+  int *lines = NULL;
+  int n = src ? dbg_session_breakpoint_locations(d->session, src, line, &lines) : 0;
+  JW w;
+  jw_init(&w);
+  jw_begin_obj(&w);
+  jw_key(&w, "breakpoints");
+  jw_begin_arr(&w);
+  for (int i = 0; i < n; i++) {
+    jw_begin_obj(&w);
+    jw_kv_int(&w, "line", lines[i]);
+    jw_end_obj(&w);
+  }
+  jw_end_arr(&w);
+  jw_end_obj(&w);
+  send_response(req_seq, "breakpointLocations", jw_data(&w));
+  jw_free(&w);
+  free(lines);
 }
 
 /* ---- sources / disassembly ------------------------------------------- */

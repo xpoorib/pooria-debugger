@@ -77,7 +77,30 @@ the real VM), not unfinished features hidden behind stubs.
   `always` vs `unhandled`).
 - The two filters can be combined; catching the error in the debugger is
   not supported (continuing lets the program's own handler run, or
-  terminates when uncaught).
+  terminates when uncaught). At a `raised` stop the rescue binding (`e`)
+  is not bound yet — the VM binds it when the handler is entered; use
+  `exceptionInfo` or step into the rescue block to inspect it.
+  Evaluation at an exception stop is safe: the pending VM error is
+  saved/restored around the evaluation call (`vm_call_value`).
+
+## Terminal pause and exception breakpoints
+
+- The terminal debugger reads commands only while stopped. Pause a
+  *running* program with Ctrl-C (SIGINT) — it stops before the next
+  instruction with live frame state — and enable exception stops with
+  `--catch <filter>` before running or the `catch` command at any stop.
+  In DAP mode use the `pause` request / `setExceptionBreakpoints`.
+
+## Columns and `.pbc` debugging
+
+- Source positions have lines but no columns: `Proto`/`IRInst` carry
+  line tables only, so DAP frames report column 1. The interface the VM
+  would need (IR column + parallel column table, persisted in `.pbc`)
+  is documented in `docs/AUDIT.md`.
+- Debugging `.pbc` files is rejected explicitly (see below); the loader
+  has no per-proto source/variable debug info to bind breakpoints or
+  locals against. Required interface: a `.pbc` debug section — see
+  `docs/AUDIT.md`.
 
 ## Platform / build
 

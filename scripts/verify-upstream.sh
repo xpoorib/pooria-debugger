@@ -15,6 +15,8 @@ trap 'rm -rf "$tmp"' EXIT
 cp -r "$VENDOR" "$tmp/tree"
 ( cd "$tmp/tree" && patch -p1 --silent < "$PATCH" )
 
-# The patched snapshot must equal runtime/src (ignoring generated files).
+# The patched snapshot must equal runtime/src (ignoring generated files)
+# and runtime/tools (the patch also carries the embed.py ".pooria" fix).
 diff -r -x stdlib_gen.c -x stdlib_gen.h "$tmp/tree/src" "$SRC"
-echo "verify-upstream: runtime/src == vendor/pooria/src + upstream-debug-hooks.patch"
+diff -r "$tmp/tree/tools" "$ROOT/runtime/tools"
+echo "verify-upstream: runtime/src+tools == vendor/pooria/src+tools + upstream-debug-hooks.patch"

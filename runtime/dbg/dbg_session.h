@@ -145,6 +145,11 @@ typedef struct {
   char *type;
   int variables_ref;
   char *error;
+  /* The evaluated VM value itself (valid when has_value). Not owned: the
+   * session roots it through the variables reference created for a
+   * composite result in dbg_session_evaluate(). */
+  Value result_value;
+  int has_value;
 } DbgEvalResult;
 
 typedef struct {
@@ -244,6 +249,13 @@ int dbg_session_exception_uncaught(const DbgSession *s);
 int dbg_session_exception_raised(const DbgSession *s);
 int dbg_session_breakpoints(DbgSession *s, DbgBreakpoint **out);
 void dbg_session_free_bp_list(DbgBreakpoint *b, int n);
+/* Executable breakpoint locations in `file` at or after `line`, derived
+ * from the compiled protos' line tables (the same tables breakpoints
+ * resolve against). Returns the count (0 or 1: the first executable line
+ * >= `line`) and stores a malloc'd array in *out_lines (free with free()).
+ * An unknown file or a line past the last executable line returns 0. */
+int dbg_session_breakpoint_locations(DbgSession *s, const char *file, int line,
+                                     int **out_lines);
 /* Look up the breakpoint that produced the current stop (or NULL). */
 const DbgBreakpoint *dbg_session_find_bp(const DbgSession *s, int id);
 /* Remove one breakpoint by id (returns 1 when it existed). */

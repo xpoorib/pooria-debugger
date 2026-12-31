@@ -755,7 +755,8 @@ static int walk_dir(const char *dir, int depth, char ***files, int *n,
       continue;
     }
     size_t ln = strlen(e->d_name);
-    if (ln > 4 && strcmp(e->d_name + ln - 4, ".pooria") == 0) {
+    /* ".pooria" is 7 chars (was ".por", 4, before the rename). */
+    if (ln > 7 && strcmp(e->d_name + ln - 7, ".pooria") == 0) {
       if (*n == *cap) {
         *cap = *cap ? *cap * 2 : 16;
         *files = por_realloc(*files, (size_t)*cap * sizeof(char *));

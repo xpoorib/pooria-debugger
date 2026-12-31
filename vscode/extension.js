@@ -20,8 +20,8 @@ function isExecutable(p) {
 }
 
 function findPordbg(config) {
-  if (config && config.pooriadbgPath && isExecutable(config.pooriadbgPath)) {
-    return config.pooriadbgPath;
+  if (config && config.pordbgPath && isExecutable(config.pordbgPath)) {
+    return config.pordbgPath;
   }
   const env = process.env.PORDBG;
   if (env && isExecutable(env)) return env;

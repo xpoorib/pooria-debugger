@@ -43,6 +43,7 @@ static void usage(FILE *f) {
 
 int main(int argc, char **argv) {
   int dap_mode = 0, stop_on_entry = 0;
+  int catch_uncaught = 0, catch_raised = 0;
   const char *input_path = NULL;
   const char *program = NULL;
   const char *breaks[64];
@@ -63,6 +64,16 @@ int main(int argc, char **argv) {
     if (strcmp(a, "-b") == 0 || strcmp(a, "--break") == 0) {
       if (i + 1 >= argc) { fprintf(stderr, "pordbg: %s needs an argument\n", a); return 2; }
       if (n_breaks < 64) breaks[n_breaks++] = argv[++i];
+      continue;
+    }
+    if (strcmp(a, "--catch") == 0) {
+      if (i + 1 >= argc) { fprintf(stderr, "pordbg: %s needs an argument\n", a); return 2; }
+      const char *f = argv[++i];
+      if (strcmp(f, "uncaught") == 0) catch_uncaught = 1;
+      else if (strcmp(f, "raised") == 0) catch_raised = 1;
+      else if (strcmp(f, "all") == 0) { catch_uncaught = 1; catch_raised = 1; }
+      else if (strcmp(f, "none") == 0) { catch_uncaught = 0; catch_raised = 0; }
+      else { fprintf(stderr, "pordbg: unknown --catch filter '%s'\n", f); return 2; }
       continue;
     }
     if (strcmp(a, "-i") == 0 || strcmp(a, "--input") == 0) {
@@ -113,6 +124,8 @@ int main(int argc, char **argv) {
   for (int i = 0; i < n_breaks; i++)
     dbg_cli_add_breakpoint(s, breaks[i]);
   if (stop_on_entry) dbg_session_set_stop_on_entry(s, 1);
+  if (catch_uncaught || catch_raised)
+    dbg_session_set_exception_filters(s, catch_uncaught, catch_raised);
   int code = dbg_cli_run(s);
   dbg_session_free(s);
   return code;

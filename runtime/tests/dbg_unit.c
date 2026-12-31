@@ -395,6 +395,19 @@ static void test_session_basics(void) {
   dbg_session_set_function_breakpoints(s, &frq, 1, &res);
   CHECK(res && !res[0].verified, "unknown function breakpoint is unverified");
   dbg_bp_results_free(res, 1);
+
+  /* Breakpoint locations come from the compiled line tables, not from
+   * echoing the request: straight-line program lines 1..4 are all
+   * executable, line 999 and an unknown file have no location. */
+  int *locs = NULL;
+  int nloc = dbg_session_breakpoint_locations(s, path, 2, &locs);
+  CHECK(nloc == 1 && locs && locs[0] == 2, "breakpoint location at line 2");
+  free(locs);
+  locs = NULL;
+  nloc = dbg_session_breakpoint_locations(s, path, 999, &locs);
+  CHECK(nloc == 0 && locs == NULL, "no breakpoint location past the end");
+  nloc = dbg_session_breakpoint_locations(s, "/nonexistent/nope.pooria", 1, &locs);
+  CHECK(nloc == 0 && locs == NULL, "no breakpoint location for unknown file");
   dbg_session_free(s);
 }
 

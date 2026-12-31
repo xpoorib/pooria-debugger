@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
+#include <errno.h>
+#include <signal.h>
 
 #ifdef _WIN32
 #include <io.h>
@@ -48,6 +50,9 @@ void dbg_cli_help(void) {
       "  condition <id> <expr>  stop only when <expr> is true\n"
       "  info breakpoints, bps  list breakpoints\n"
       "  delete <id>            delete a breakpoint\n"
+      "  catch [filter]         stop on exceptions: uncaught, raised, all, none\n"
+      "                         (no argument shows the current setting)\n"
+      "  (Ctrl-C while the program is running pauses it, like gdb)\n"
       "  bt, backtrace          print the call stack\n"
       "  frame <id>             select a stack frame for evaluation\n"
       "  print <expr>, p <expr> evaluate an expression in the selected frame\n"
@@ -186,7 +191,22 @@ static void on_stopped(void *ud, const DbgStopInfo *info) {
 }
 
 static void on_continued(void *ud) { (void)ud; }
-static void on_poll(void *ud) { (void)ud; }
+/* Ctrl-C pause: the SIGINT handler only sets a flag (async-signal-safe);
+ * the session poll callback (invoked from the VM tick hook while the
+ * program runs) turns it into a real pause request, which the tick hook
+ * honours by stopping before the next instruction. */
+static volatile sig_atomic_t cli_pause_requested = 0;
+static void cli_sigint_handler(int sig) {
+  (void)sig;
+  cli_pause_requested = 1;
+}
+
+static void on_poll(void *ud) {
+  if (cli_pause_requested) {
+    cli_pause_requested = 0;
+    dbg_session_request_pause((DbgSession *)ud);
+  }
+}
 static void on_bp_change(void *ud) { (void)ud; }
 static void on_terminated(void *ud, int exit_code, int had_error) {
   (void)ud;
@@ -478,8 +498,41 @@ static void cli_set(DbgSession *s, char *arg) {
 
 static char *read_line_stdin(void) {
   static char buf[4096];
-  if (!fgets(buf, sizeof buf, stdin)) return NULL;
-  return trim(buf);
+  for (;;) {
+    if (fgets(buf, sizeof buf, stdin)) return trim(buf);
+    if (errno == EINTR) {
+      /* Interrupted by SIGINT while stopped at the prompt: not a pause
+       * (the program is already stopped), just re-read the command. */
+      cli_pause_requested = 0;
+      clearerr(stdin);
+      continue;
+    }
+    return NULL;
+  }
+}
+
+static void cmd_catch(DbgSession *s, char *arg) {
+  if (!arg || !*arg) {
+    cli_out("exception breakpoints: uncaught=%s raised=%s\n",
+            dbg_session_exception_uncaught(s) ? "on" : "off",
+            dbg_session_exception_raised(s) ? "on" : "off");
+    return;
+  }
+  if (strcmp(arg, "uncaught") == 0)
+    dbg_session_set_exception_filters(s, 1, 0);
+  else if (strcmp(arg, "raised") == 0)
+    dbg_session_set_exception_filters(s, 0, 1);
+  else if (strcmp(arg, "all") == 0)
+    dbg_session_set_exception_filters(s, 1, 1);
+  else if (strcmp(arg, "none") == 0)
+    dbg_session_set_exception_filters(s, 0, 0);
+  else {
+    cli_out("usage: catch [uncaught|raised|all|none]\n");
+    return;
+  }
+  cli_out("exception breakpoints: uncaught=%s raised=%s\n",
+          dbg_session_exception_uncaught(s) ? "on" : "off",
+          dbg_session_exception_raised(s) ? "on" : "off");
 }
 
 static DbgWaitResult cli_wait(void *ud) {
@@ -565,6 +618,10 @@ static DbgWaitResult cli_wait(void *ud) {
       cmd_condition(s, arg);
       continue;
     }
+    if (strcmp(cmd, "catch") == 0) {
+      cmd_catch(s, arg);
+      continue;
+    }
     if (strcmp(cmd, "info") == 0 || strcmp(cmd, "i") == 0) {
       if (strcmp(arg, "breakpoints") == 0 || strcmp(arg, "b") == 0 || strcmp(arg, "bp") == 0)
         list_breakpoints(s);
@@ -625,8 +682,11 @@ int dbg_cli_run(DbgSession *s) {
   fe.poll = on_poll;
   fe.wait = cli_wait;
   dbg_session_set_frontend(s, &fe);
+  cli_pause_requested = 0;
+  void (*old_sigint)(int) = signal(SIGINT, cli_sigint_handler);
   int had_error = 0;
   int code = dbg_session_run(s, &had_error);
+  signal(SIGINT, old_sigint ? old_sigint : SIG_DFL);
   dbg_session_set_frontend(s, NULL);
   C = NULL;
   return code;
